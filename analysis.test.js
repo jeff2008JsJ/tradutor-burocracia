@@ -24,7 +24,14 @@ test("uses a privacy-aware correction request for medical documents without copy
   assert.match(letter, /\[seu nome completo\]/);
   assert.match(letter, /\[Descreva o que está incorreto/);
   assert.match(letter, /canal seguro/);
+  assert.match(letter, /Retorno em 26\/05\/2026/);
   assert.doesNotMatch(letter, /Hemoglobina|12,4/);
+});
+
+test("labels separate payment, appeal and unspecified deadlines in a formal letter", () => {
+  const result = analyze("Notificação de autuação\nVencimento: 18/05/2026\nPagar até 20/05/2026\nPrazo para recorrer: 22/05/2026\nOutro prazo: 24/05/2026", today);
+  const letter = formalLetter(result, "", "");
+  assert.match(letter, /Vencimento: 18\/05\/2026; Prazo para pagamento: 20\/05\/2026; Prazo para contestar ou recorrer: 22\/05\/2026; Prazo indicado: 24\/05\/2026/);
 });
 
 test("classifies the example and detects its deadline, amount, issuer and auto", () => {

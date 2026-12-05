@@ -164,6 +164,8 @@ const RELATIVE_RETURN = new RegExp(String.raw`\b(?<negated>${NEGATION})?(?:${RET
 const NEGATED_FIXED_RETURN = new RegExp(String.raw`\b${NEGATION}(?:${RETURN_ACTION}|${SCHEDULE_ACTION})\s+at[eé]${DATE_QUALIFIER}${DATE.source}`, "gi");
 const DEADLINE = /\b(prazo|data limite|vencimento|vence(?: em)?|pagar ate|defesa ate|recurso(?:\s+(?:a|na|para(?:\s+a)?))?\s+jari|recurso ate|responder ate|entregar ate|comparecer ate|cancelar ate|cancelamento ate|validade|vigencia ate|retorno ate|nao receber apos|indicacao do condutor|fici ate|jari ate)\b/;
 const VENCIMENTO = /\b(vencimento|vence(?: em)?)\b/;
+const PAYMENT_DEADLINE = /\b(?:pagar ate|pagamento ate|(?:prazo|data limite) (?:de|para) (?:o )?pagamento)\b/;
+const CONTEST_DEADLINE = /\b(?:contestar|contestacao|recorrer|recurso|defesa|impugnar|impugnacao|jari)\b/;
 const UNTIL_DATE = /\bate(?:\s+(?:o\s+)?dia)?\s*$/;
 const MEDICAL_LEAVE_END = new RegExp(String.raw`\b(?:afastamento|licenca|atestado)(?:\s+(?:medic[oa]|laboral|do trabalho|valid[oa]|vigente|prorrogad[oa]))*\s+${UNTIL_DATE.source}`);
 const DIRECT_DEADLINE = /(?:\bvence(?:\s+em)?|:)\s*$/;
@@ -255,6 +257,13 @@ function datesFrom(text, now, isMedical, excludedDates) {
       if (explicit && extendsDeadline && clauseDeadline) clauseDeadline.explicit = false;
       const date = { label: `${d.padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`, days: epoch - today, explicit, isDueDate, historical: !explicit && historical };
       if (explicit && purpose) date.purpose = purpose;
+      if (explicit && !isDueDate && !purpose) {
+        const previousDeadline = moveDeadline ? pendingDeadline : extendsDeadline ? clauseDeadline : undefined;
+        const kind = PAYMENT_DEADLINE.test(dateContext) ? "payment"
+          : CONTEST_DEADLINE.test(dateContext) ? "contest"
+            : previousDeadline?.kind;
+        if (kind) date.kind = kind;
+      }
       if (explicit && (moveDeadline || extendsDeadline)) alternatives.clear();
       else if (explicit) collectAmbiguity();
       else if (clauseDeadline && date.label !== clauseDeadline.label && !historical && !lastRelative && !isReference && (pendingDeadline || DATE_ALTERNATIVE.test(dateContext))) alternatives.add(date.label);
@@ -471,7 +480,14 @@ export function formalLetter(result, name, details) {
   const { doc, issuer, reference, primaryAmount, deadline, otherDeadlines, relativeDeadlines } = result;
   const isMedical = Boolean(doc.medicalSubject);
   const subject = isMedical ? "Pedido formal de correção" : "Carta de contestação ou recurso";
-  const dates = deadline ? [deadline, ...otherDeadlines].map(formatDeadline).join("; ") : "";
+  const dates = deadline ? [deadline, ...otherDeadlines].map((date) => {
+    if (date.purpose) return formatDeadline(date);
+    const label = date.isDueDate ? "Vencimento"
+      : date.kind === "payment" ? "Prazo para pagamento"
+        : date.kind === "contest" ? "Prazo para contestar ou recorrer"
+          : "Prazo indicado";
+    return `${label}: ${date.label}`;
+  }).join("; ") : "";
   const context = [
     `Documento: ${doc.name}.`,
     !isMedical && reference ? `Referência: ${reference}` : "",
