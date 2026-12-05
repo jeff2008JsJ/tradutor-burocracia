@@ -115,7 +115,7 @@ const DATE = /\b(\d{1,2})(?:[/.\-](\d{1,2})[/.\-]|\s+de\s+(janeiro|fevereiro|mar
 const CLAUSE_BOUNDARY = /[;!?]|\.(?=\s|$)/;
 const DEADLINE = /\b(prazo|data limite|vencimento|vence|pagar ate|defesa ate|responder ate|entregar ate|comparecer ate|cancelar ate|cancelamento ate|validade|vigencia ate|retorno ate)\b/;
 const NON_DEADLINE = /\b(emissao|coleta|nascimento|realizacao|autuacao em|publicacao|assinatura|infracao em)\b/;
-const RELATIVE_DEADLINE = /\b(?:prazo\s+de|aviso\s+pr[ée]vio\s+de|anteced[êe]ncia\s+de|em\s+at[ée])\s+(?:(?:no\s+m[ií]nimo|at[ée])\s+)?\d+\s+(?:horas?|dias?|semanas?|m[eê]s(?:es)?)\b/gi;
+const RELATIVE_DEADLINE = /\b(?:prazo\s+de|aviso\s+pr[ée]vio\s+de|anteced[êe]ncia\s+de|em\s+at[ée])\s+(?:(?:no\s+m[ií]nimo|at[ée])\s+)?\d+(?:\s*\(\s*\p{L}+(?:\s+\p{L}+)*\s*\))?\s+(?:horas?|dias?|semanas?|m[eê]s(?:es)?)\b/giu;
 const VALIDITY_START = /\bvigencia\b\s*:?\s*(?:de\b)?$/;
 const RANGE_SEPARATOR = /^\s*(?:a|ate|[-–—])\s*$/;
 const dayNumber = (year, month, day) => Date.UTC(year, month - 1, day) / 86400000;

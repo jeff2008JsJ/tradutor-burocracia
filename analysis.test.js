@@ -62,6 +62,18 @@ test("highlights relative notice periods without turning an anchor into a deadli
   assert.doesNotMatch(whatsappMessages(result, "", "")[1], /Data indicada no documento/);
 });
 
+test("recognizes a relative deadline with a parenthesized written duration", () => {
+  for (const text of [
+    "Prazo de 7 (sete) dias úteis a partir de 14 de maio de 2026",
+    "Aviso prévio de 21 (vinte e um) dias a partir de 14/05/2026",
+  ]) {
+    const result = analyze(text, today);
+    assert.equal(result.deadline, null);
+    assert.deepEqual(result.relativeDeadlines, [text]);
+    assert.doesNotMatch(whatsappMessages(result, "", "")[1], /Data indicada no documento/);
+  }
+});
+
 test("finds conflicting relative deadlines at the end of long pasted text without duplicating repeated clauses", () => {
   const first = "Prazo de 15 dias após recebimento";
   const second = "Prazo de 30 dias após recebimento";
