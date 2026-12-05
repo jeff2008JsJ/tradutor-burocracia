@@ -146,3 +146,12 @@ test("preserves user-provided phone numbers without exposing identifiable CPFs",
     assert.equal(maskTaxIds(message, { preserveBarePhone: true }), message);
   }
 });
+
+test("redacts bare CPFs after number labels or whitespace, including line breaks", () => {
+  for (const label of ["CPF nº ", "CPF n° ", "CPF no. ", "CPF número ", "CPF:\n", "CPF\tNÚMERO:\n\u00a0"]) {
+    const cpf = `${label}12345678909`;
+    assert.equal(maskTaxIds(cpf, { preserveBarePhone: true }), `${label}[documento oculto]`);
+    assert.equal(Object.fromEntries(analyze(cpf, today).fields).CPF, "***.***.***-**");
+  }
+  assert.equal(maskTaxIds("Telefone:\n11912345678", { preserveBarePhone: true }), "Telefone:\n11912345678");
+});
