@@ -16,3 +16,30 @@ npm start
 Abra http://localhost:4173 e use **Testar com um exemplo** para experimentar sem uma foto. Para desenvolvimento, use `npm run dev`.
 
 A foto e o texto são processados no navegador. O OCR em português roda com Tesseract.js, com os arquivos do modelo servidos pelo próprio app. A explicação usa regras locais: pode errar a leitura ou não reconhecer um prazo. Compare sempre com o original. O app não substitui orientação jurídica ou médica.
+
+## Configurar a monetização
+
+O app oferece duas traduções por navegador (o exemplo não conta). O acesso pago libera traduções ilimitadas, um modelo de carta formal de contestação ou recurso e mensagens para WhatsApp.
+
+Edite `monetization.config.js`:
+
+- `freeTranslations`: quantidade de traduções gratuitas.
+- `priceLabel`: preço e periodicidade exibidos na oferta. Mantenha o texto igual ao que for efetivamente cobrado.
+- `checkoutUrl`: link HTTPS para o checkout do provedor. Deixe vazio para ocultar.
+- `pixKey` e `pixName`: chave Pix que pode ser divulgada e nome do recebedor. Deixe a chave vazia para ocultar o Pix.
+- `contactWhatsApp`: número público para pedir o código após pagar, com código do país e DDD (por exemplo, no formato `55DDNNNNNNNNN`). Informe no checkout também como o comprador deve pedir o código.
+- `unlockCodeHashes`: hashes SHA-256 dos códigos que o app deve aceitar.
+
+Sem checkout ou chave Pix, o app mostra “Pagamento em breve”. Não inclua segredos do provedor de pagamento na configuração: ela será publicada junto com o app.
+
+Rode `npm run gerar-codigo` para gerar um código e seu hash. Adicione **somente o hash** a `unlockCodeHashes`, publique a nova versão e, após confirmar o pagamento manualmente no provedor ou no banco, envie o código em particular ao comprador. O app não confirma pagamentos nem renova, expira ou revoga acessos automaticamente.
+
+O limite e o desbloqueio usam o armazenamento local do navegador e podem ser contornados. Códigos podem ser reutilizados ou compartilhados; um acesso não é transferido automaticamente para outro navegador. Para cobrar e controlar acesso com segurança, use autenticação e validação do lado do servidor, com um webhook do provedor de pagamento.
+
+## Publicar no Netlify
+
+1. No Netlify, escolha **Add new project → Import an existing project → GitHub**.
+2. Autorize o acesso ao repositório `jeff2008JsJ/tradutor-burocracia` e selecione `main` como branch de produção. O repositório pode continuar privado; a autorização é dada ao Netlify sem tornar o código público.
+3. Clique em **Deploy**. O arquivo `netlify.toml` já configura o Node.js 24, o comando `npm run build` e a pasta de publicação `dist`. Mantenha a base padrão do Vite (`/`): não é necessário definir `VITE_BASE_PATH`.
+
+Após a primeira publicação bem-sucedida, o Netlify exibe o endereço público `*.netlify.app` no painel do projeto. Novos commits em `main` disparam uma publicação automaticamente.

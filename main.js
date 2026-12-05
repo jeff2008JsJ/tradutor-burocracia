@@ -1,4 +1,6 @@
-import { analyze, exampleText, formatDeadline, isOverdueDeadline, maskTaxIds, whatsappMessages } from "./analysis.js";
+import { analyze, exampleText, formalLetter, formatDeadline, isOverdueDeadline, maskTaxIds, whatsappMessages } from "./analysis.js";
+import { monetization } from "./monetization.config.js";
+import { canTranslate, matchesUnlockCode, remainingTranslations, unlockedKey, usageKey } from "./monetization.js";
 import { processPhoto } from "./photo.js";
 import "./style.css";
 
@@ -14,14 +16,56 @@ const details = byId("details");
 const takePhoto = byId("take-photo");
 const choosePhoto = byId("choose-photo");
 const inputHint = byId("input-hint");
-const messages = ["contest", "reply"].map((kind) => ({
+const messages = ["letter", "contest", "reply"].map((kind) => ({
   text: byId(`${kind}-text`),
   link: byId(`${kind}-link`),
   copy: byId(`${kind}-copy`),
   status: byId(`${kind}-status`),
+  copyLabel: kind === "letter" ? "Copiar carta" : "Copiar",
 }));
+const paywall = byId("paywall");
+const sessionStorageFallback = new Map();
 let busy = false;
 let result;
+
+function readAccess(key) {
+  if (sessionStorageFallback.has(key)) return sessionStorageFallback.get(key);
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function saveAccess(key, value) {
+  try {
+    localStorage.setItem(key, value);
+    sessionStorageFallback.delete(key);
+  } catch {
+    sessionStorageFallback.set(key, value);
+  }
+}
+
+const isUnlocked = () => readAccess(unlockedKey) === "true";
+const freeRemaining = () => remainingTranslations(readAccess(usageKey), monetization.freeTranslations);
+
+function renderAccess() {
+  const unlocked = isUnlocked();
+  const remaining = freeRemaining();
+  byId("translation-quota").textContent = unlocked
+    ? "Acesso ilimitado ativo neste navegador."
+    : remaining === 0
+      ? "Você já usou as traduções gratuitas neste navegador."
+      : remaining === 1
+        ? "Resta 1 tradução gratuita neste navegador."
+        : `Restam ${remaining} traduções gratuitas neste navegador.`;
+  byId("pack-preview").hidden = unlocked;
+  byId("paid-pack").hidden = !unlocked;
+}
+
+function openPaywall() {
+  if (!paywall.open) paywall.showModal();
+}
 
 function setBusy(value) {
   busy = value;
@@ -69,33 +113,42 @@ function remaining(days) {
 function resetCopyButton(message) {
   if (message.copyTimer) clearTimeout(message.copyTimer);
   message.copyTimer = undefined;
-  message.copy.textContent = "Copiar";
+  message.copy.textContent = message.copyLabel;
   message.copy.classList.remove("copied");
 }
 
 function updateMessage(message) {
   const { text, link, status, copy } = message;
   const value = maskTaxIds(text.value.trim(), { preserveBarePhone: true });
-  if (value) link.href = `https://wa.me/?text=${encodeURIComponent(value)}`;
-  else link.removeAttribute("href");
+  if (link) {
+    if (value) link.href = `https://wa.me/?text=${encodeURIComponent(value)}`;
+    else link.removeAttribute("href");
+  }
   copy.disabled = !value;
   resetCopyButton(message);
   status.textContent = "";
 }
 
 function generateMessages() {
-  if (!result) return;
-  whatsappMessages(result, name.value, details.value).forEach((value, index) => {
+  if (!result || !isUnlocked()) return;
+  const texts = [formalLetter(result, name.value, details.value), ...whatsappMessages(result, name.value, details.value)];
+  texts.forEach((value, index) => {
     messages[index].text.value = value;
     updateMessage(messages[index]);
   });
 }
 
-function translateDocument() {
+function translateDocument({ isExample = false } = {}) {
   if (busy) return;
   if (!documentText.value.trim()) {
     inputHint.textContent = "Primeiro tire ou escolha uma foto, ou cole o texto do documento no campo acima.";
     documentText.focus();
+    return;
+  }
+  const unlocked = isUnlocked();
+  const creditsRemaining = freeRemaining();
+  if (!canTranslate({ remaining: creditsRemaining, unlocked, example: isExample })) {
+    openPaywall();
     return;
   }
   result = analyze(documentText.value);
@@ -151,12 +204,15 @@ function translateDocument() {
     ? "Revise a mensagem e use o contato oficial da unidade de saúde. Peça um canal seguro antes de enviar o laudo."
     : "Personalize e revise antes de enviar ao contato oficial. Isso não substitui um recurso formal.";
   byId("contest-label").textContent = isMedical ? "Pedido de correção" : "Para contestar";
+  byId("letter-label").textContent = isMedical ? "Pedido formal de correção" : "Carta formal de contestação ou recurso";
   byId("contest-hint").textContent = isMedical
     ? "Use se precisar pedir a correção de uma informação do documento."
     : "Use se você discorda do documento ou acha que há um erro.";
   details.placeholder = isMedical ? "Ex.: Gostaria de confirmar o horário" : "Ex.: Não reconheço este valor";
   generateMessages();
   results.hidden = false;
+  if (!unlocked && !isExample) saveAccess(usageKey, String(monetization.freeTranslations - creditsRemaining + 1));
+  renderAccess();
   results.scrollIntoView({ block: "start" });
   byId("results-title").focus({ preventScroll: true });
 }
@@ -194,12 +250,12 @@ async function photoChanged(event) {
 }
 
 documentText.addEventListener("input", documentChanged);
-translate.addEventListener("click", translateDocument);
+translate.addEventListener("click", () => translateDocument());
 example.addEventListener("click", () => {
   showPhotoFeedback("");
   documentText.value = exampleText();
   documentChanged();
-  translateDocument();
+  translateDocument({ isExample: true });
 });
 byId("restart").addEventListener("click", () => {
   photoStatus.textContent = "";
@@ -215,8 +271,8 @@ byId("file").addEventListener("change", photoChanged);
 name.addEventListener("input", generateMessages);
 details.addEventListener("input", generateMessages);
 
-async function copyText(message) {
-  const value = message.text.value;
+async function copyText(field) {
+  const value = field.value;
   if (navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(value);
@@ -225,8 +281,8 @@ async function copyText(message) {
       // Fall through to legacy copy fallback.
     }
   }
-  message.text.focus();
-  message.text.select();
+  field.focus();
+  field.select();
   try {
     return document.execCommand("copy");
   } catch {
@@ -238,15 +294,71 @@ for (const message of messages) {
   message.text.addEventListener("input", () => updateMessage(message));
   message.copy.addEventListener("click", async () => {
     message.text.value = maskTaxIds(message.text.value, { preserveBarePhone: true });
-    const copied = await copyText(message);
+    const copied = await copyText(message.text);
     if (copied) {
       resetCopyButton(message);
       message.copy.textContent = "Copiado!";
       message.copy.classList.add("copied");
-      message.status.textContent = "Mensagem copiada! Cole no WhatsApp oficial.";
+      message.status.textContent = message.link ? "Mensagem copiada! Cole no WhatsApp oficial." : "Carta copiada!";
       message.copyTimer = setTimeout(() => resetCopyButton(message), 2500);
     } else {
       message.status.textContent = "Texto selecionado. Use a opção de copiar do seu aparelho.";
     }
   });
 }
+
+const { priceLabel, checkoutUrl, pixKey, pixName, contactWhatsApp, unlockCodeHashes } = monetization;
+const checkout = byId("checkout");
+const pix = byId("pix-key");
+const contact = byId("payment-contact");
+byId("price-label").textContent = priceLabel;
+byId("price-label").parentElement.hidden = !priceLabel || (!checkoutUrl && !pixKey);
+if (checkoutUrl) {
+  checkout.href = checkoutUrl;
+  checkout.hidden = false;
+}
+if (pixKey) {
+  pix.value = pixKey;
+  byId("pix-payment").hidden = false;
+  byId("pix-name").textContent = pixName ? `Recebedor: ${pixName}` : "";
+  byId("pix-name").hidden = !pixName;
+}
+if (contactWhatsApp) {
+  contact.href = `https://wa.me/${contactWhatsApp.replace(/\D/g, "")}`;
+  contact.hidden = false;
+  byId("payment-contact-fallback").hidden = true;
+}
+byId("payment-soon").hidden = Boolean(checkoutUrl || pixKey);
+byId("payment-instructions").hidden = !checkoutUrl && !pixKey;
+checkout.addEventListener("click", () => { byId("redemption").open = true; });
+byId("unlock-pack").addEventListener("click", openPaywall);
+byId("pix-copy").addEventListener("click", async () => {
+  byId("pix-status").textContent = await copyText(pix)
+    ? "Chave Pix copiada!"
+    : "Chave selecionada. Use a opção de copiar do seu aparelho.";
+});
+byId("unlock-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const input = byId("unlock-code");
+  const status = byId("unlock-status");
+  const redeem = byId("redeem");
+  status.textContent = "";
+  redeem.disabled = true;
+  try {
+    if (!await matchesUnlockCode(input.value, unlockCodeHashes)) {
+      status.textContent = unlockCodeHashes.length ? "Código inválido. Confira e tente de novo." : "Ainda não há códigos de acesso disponíveis.";
+      return;
+    }
+    saveAccess(unlockedKey, "true");
+    input.value = "";
+    paywall.close();
+    renderAccess();
+    generateMessages();
+    if (result && document.activeElement === document.body) byId("letter-text").focus();
+  } catch {
+    status.textContent = "Não foi possível validar o código. Tente novamente em uma conexão segura.";
+  } finally {
+    redeem.disabled = false;
+  }
+});
+renderAccess();
