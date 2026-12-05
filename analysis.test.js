@@ -67,6 +67,13 @@ test("ranks document titles and strong context above generic fields", () => {
   ]) assert.equal(analyze(text, today).doc.name, type);
 });
 
+test("classifies a card bill as cobrança rather than a notice from a bank", () => {
+  for (const title of ["FATURA DO CARTÃO DE CRÉDITO", "FATURA"]) {
+    assert.equal(analyze(`${title}\nInstituição financeira: Banco Teste`, today).doc.name, "Boleto ou cobrança");
+  }
+  assert.equal(analyze("Comunicado de segurança\nInstituição financeira: Banco Teste", today).doc.name, "Carta ou notificação");
+});
+
 test("preserves negative currency amounts in extracted fields and messages", () => {
   const result = analyze("Boleto\nAjuste: -R$ 50,00\nTotal: R$ 50,00\nCrédito: R$ −1.234,56", today);
   assert.deepEqual(result.amounts, ["-R$ 50,00", "R$ 50,00", "-R$ 1.234,56"]);

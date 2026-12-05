@@ -45,7 +45,7 @@ const documents = [
   },
   {
     name: "Boleto ou cobrança",
-    pattern: /\b(boleto|linha digitavel|cobranca|inadimplencia|negativacao)\b/,
+    pattern: /\b(boleto|linha digitavel|cobranca|inadimplencia|negativacao|fatura\s+(?:(?:de|do)\s+)?cartao)\b/,
     weakPattern: /\b(fatura|beneficiario)\b/,
     summary: "Este documento parece pedir um pagamento. Não use o código ou link antes de confirmar de onde veio a cobrança.",
     steps: ["Abra o canal oficial da empresa por conta própria e confirme o beneficiário e o valor.", "Se não reconhecer a cobrança, peça o detalhamento e guarde o protocolo antes de pagar."],
@@ -53,7 +53,8 @@ const documents = [
   {
     name: "Carta ou notificação",
     titlePattern: INSS_HEADER,
-    pattern: /\b(notificacao|comunicado|intimacao|exigencia|inss|instituto nacional do seguro social|previdencia|beneficio|instituicao financeira)\b/,
+    pattern: /\b(notificacao|comunicado|intimacao|exigencia|inss|instituto nacional do seguro social|previdencia|beneficio)\b/,
+    weakPattern: /\binstituicao financeira\b/,
     summary: "Este documento parece comunicar uma decisão ou solicitar uma resposta. Ele não significa necessariamente que você precisa pagar algo.",
     steps: ["Confirme o remetente pelo site ou telefone oficial, sem usar links do documento se houver dúvida.", "Confira se estão pedindo documentos ou uma resposta e guarde o comprovante de envio."],
   },
