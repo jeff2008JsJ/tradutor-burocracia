@@ -1,4 +1,4 @@
-import { analyze, exampleText, formatDeadline, maskTaxIds, whatsappMessages } from "./analysis.js";
+import { analyze, exampleText, formatDeadline, isOverdueDeadline, maskTaxIds, whatsappMessages } from "./analysis.js";
 import "./style.css";
 
 const byId = (id) => document.getElementById(id);
@@ -85,13 +85,15 @@ function translateDocument() {
   const { doc, deadline, candidate, earlierDeadlines, relativeDeadlines, fields, terms } = result;
   const isMedical = Boolean(doc.medicalSubject);
   const [firstRelative] = relativeDeadlines;
+  const overdue = (date) => isMedical && isOverdueDeadline(date) ? "Prazo vencido. " : "";
   byId("doc-type").textContent = doc.name;
-  byId("summary").textContent = doc.summary;
+  const hasOverdueDeadline = isMedical && deadline && [deadline, ...earlierDeadlines].some(isOverdueDeadline);
+  byId("summary").textContent = hasOverdueDeadline ? `${doc.summary} Atenção: há um prazo vencido no documento.` : doc.summary;
   renderList("steps", doc.steps);
   byId("deadline-title").textContent = isMedical ? "Prazo ou retorno indicado" : "Prazo que você não pode perder";
   byId("deadline-date").textContent = deadline ? formatDeadline(deadline) : firstRelative ?? candidate?.label ?? "Não identificado";
   byId("deadline-note").textContent = deadline
-    ? `${remaining(deadline.days)} Confirme o prazo no documento original.`
+    ? `${overdue(deadline)}${remaining(deadline.days)} Confirme ${isMedical ? "a data" : "o prazo"} no documento original.`
     : firstRelative
       ? "Esse prazo está escrito como intervalo. Confirme a data com a equipe de saúde."
       : candidate
@@ -100,7 +102,7 @@ function translateDocument() {
   renderList("other-deadlines", [
     ...earlierDeadlines.map((date) => {
       const prefix = date.purpose ? "" : isMedical ? "Outra data indicada: " : "Prazo anterior: ";
-      return `${prefix}${formatDeadline(date)}. ${remaining(date.days)}`;
+      return `${prefix}${formatDeadline(date)}. ${overdue(date)}${remaining(date.days)}`;
     }),
     ...relativeDeadlines.slice(deadline ? 0 : 1),
   ]);

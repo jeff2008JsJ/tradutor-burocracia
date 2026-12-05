@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { analyze, exampleText, formatDeadline, maskTaxIds, whatsappMessages } from "./analysis.js";
+import { analyze, exampleText, formatDeadline, isOverdueDeadline, maskTaxIds, whatsappMessages } from "./analysis.js";
 
 const today = new Date(2026, 4, 12, 23);
 
@@ -136,8 +136,8 @@ test("recognizes common wording between a scheduling cutoff and its date", () =>
   }
 });
 
-test("does not surface historical return labels or past appointments as deadlines", () => {
-  const history = "Último retorno: 08/05/2026\nRetorno anterior: 18/05/2026\nRetorno em 10/05/2026";
+test("does not surface historical return labels as deadlines", () => {
+  const history = "Último retorno: 08/05/2026\nRetorno anterior: 18/05/2026";
   const withoutDeadline = analyze(`Guia de retorno\n${history}`, today);
   assert.equal(withoutDeadline.deadline, null);
   assert.equal(withoutDeadline.candidate, null);
@@ -145,7 +145,19 @@ test("does not surface historical return labels or past appointments as deadline
   const result = analyze(`Guia de retorno\n${history}\nAgendar até 22/05/2026\nRetorno: 10/06/2026`, today);
   assert.equal(formatDeadline(result.deadline), "Agendar até 22/05/2026");
   assert.deepEqual(result.earlierDeadlines.map(formatDeadline), ["Retorno em 10/06/2026"]);
-  assert.doesNotMatch(whatsappMessages(result, "", "")[1], /(?:08|10|18)\/05\/2026/);
+  assert.doesNotMatch(whatsappMessages(result, "", "")[1], /(?:08|18)\/05\/2026/);
+});
+
+test("keeps an overdue deadline distinct from a past appointment", () => {
+  const result = analyze("Guia de retorno\nRetorno em 08/05/2026\nPrazo para retornar em 10/05/2026", today);
+  assert.equal(formatDeadline(result.deadline), "Prazo para retornar em 10/05/2026");
+  assert.equal(isOverdueDeadline(result.deadline), true);
+  const [appointment] = result.earlierDeadlines;
+  assert.equal(formatDeadline(appointment), "Retorno em 08/05/2026");
+  assert.equal(isOverdueDeadline(appointment), false);
+  const [, reply] = whatsappMessages(result, "", "");
+  assert.match(reply, /Prazo para retornar em 10\/05\/2026\. Prazo vencido\./);
+  assert.doesNotMatch(reply, /Retorno em 08\/05\/2026\. Prazo vencido\./);
 });
 
 test("recognizes a scheduling cutoff after a reference to the last return", () => {

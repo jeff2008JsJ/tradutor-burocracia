@@ -135,6 +135,7 @@ const DEADLINE = /\b(prazo|data limite|vencimento|vence|pagar ate|defesa ate|res
 const MEDICAL_DATE_ACTIONS = [
   ["Agendar até", /\b(?:agendar(?:\s+(?:[ao]\s+)?(?:retorno|consulta))?|agendamento)\s+ate(?:\s+(?:(?:o\s+)?dia|(?:a\s+)?data\s+de))?[\s:]*$/],
   ["Retorno até", /\b(?:retorno|retornar)\s+ate(?:\s+(?:(?:o\s+)?dia|(?:a\s+)?data\s+de))?[\s:]*$/],
+  ["Prazo para retornar em", /\bprazo\s+(?:para|de)\s+(?:retorno|retornar)\s+em[\s:]*$/],
   ["Retorno em", /\b(?:retorno|retornar)(?:\s+em[\s:]*|\s*:\s*)$/],
 ];
 const HISTORICAL_RETURN = /\b(?:(?:ultimo|anterior)\s+retorno|retorno(?:\s+(?:medico|ambulatorial))?\s+(?:ultimo|anterior))(?:\s+em)?[\s:]*$/;
@@ -169,7 +170,7 @@ function datesFrom(text, now, isMedical, referenceDates) {
       if (startsValidity) validityEnd = next.index;
       if (+y < 1900 || valid.getUTCMonth() + 1 !== +m || valid.getUTCDate() !== +d) continue;
       const purpose = isMedical ? MEDICAL_DATE_ACTIONS.find(([, pattern]) => pattern.test(context))?.[0] : undefined;
-      if (isMedical && (HISTORICAL_RETURN.test(context) || (purpose === "Retorno em" && epoch < today))) continue;
+      if (isMedical && HISTORICAL_RETURN.test(context)) continue;
       const explicit = !startsValidity && (match.index === validityEnd || DEADLINE.test(context) || Boolean(purpose));
       const date = { label: `${d.padStart(2, "0")}/${m.padStart(2, "0")}/${y}`, days: epoch - today, explicit, historical: !explicit && (startsValidity || NON_DEADLINE.test(context)) };
       if (explicit && purpose) date.purpose = purpose;
@@ -206,7 +207,7 @@ export function analyze(text, now = new Date()) {
     [...instruction[0].matchAll(DATE)].map((date) => instruction.index + date.index)));
   const dates = datesFrom(text, now, isMedical, referenceDates);
   const explicit = dates.filter((date) => date.explicit);
-  if (isMedical) explicit.sort((a, b) => a.days - b.days);
+  if (isMedical) explicit.sort((a, b) => Number(isReturnAppointment(a)) - Number(isReturnAppointment(b)) || a.days - b.days);
   const deadline = explicit[0] ?? null;
   const earlierDeadlines = explicit.slice(1);
   if (!isMedical) earlierDeadlines.reverse();
@@ -243,6 +244,12 @@ export function formatDeadline({ purpose, label }) {
   return purpose ? `${purpose} ${label}` : label;
 }
 
+const isReturnAppointment = ({ purpose }) => purpose === "Retorno em";
+
+export function isOverdueDeadline(date) {
+  return date.days < 0 && !isReturnAppointment(date);
+}
+
 export function whatsappMessages(result, name, details) {
   const { doc, issuer, reference, amounts, deadline, earlierDeadlines, relativeDeadlines } = result;
   const isMedical = Boolean(doc.medicalSubject);
@@ -252,7 +259,10 @@ export function whatsappMessages(result, name, details) {
     `Escrevo sobre ${doc.medicalSubject ?? "um documento que recebi"}${!isMedical && issuer ? ` de ${issuer}` : ""}.`,
     !isMedical && reference ? `Referência: ${reference}.` : "",
     !isMedical && amounts.length === 1 ? `Valor informado: ${amounts[0]}.` : "",
-    ...dates.map((date) => date.purpose ? `${formatDeadline(date)}.` : `Data indicada no documento: ${date.label}.`),
+    ...dates.map((date) => {
+      const instruction = date.purpose ? formatDeadline(date) : `Data indicada no documento: ${date.label}`;
+      return `${instruction}.${isMedical && isOverdueDeadline(date) ? " Prazo vencido." : ""}`;
+    }),
     ...relativeDeadlines.map((label) => `Orientação de prazo: ${label}.`),
   ].filter(Boolean).join(" "));
   const extra = maskTaxIds(details.trim(), { preserveBarePhone: true });
