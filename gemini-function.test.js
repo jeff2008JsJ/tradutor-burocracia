@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { maxDocumentLength } from "./gemini-response.js";
 import handler from "./netlify/functions/gemini.mjs";
+import { translateText } from "./translate.js";
 
 const url = "https://descomplica.example/.netlify/functions/gemini";
 const post = (body) => new Request(url, { method: "POST", body: JSON.stringify(body) });
@@ -24,9 +25,23 @@ test("Gemini receives masked text and structured-output instructions; the key st
   assert.equal(options.headers["x-goog-api-key"], "server-key");
   assert.ok(options.signal instanceof AbortSignal);
   const body = JSON.parse(options.body);
-  assert.equal(body.contents[0].parts[0].text, "Multa. CPF [documento oculto]; CNPJ [documento oculto].");
+  assert.equal(body.contents[0].parts[0].text, "Multa. CPF [oculto]; CNPJ [oculto].");
   assert.match(body.systemInstruction.parts[0].text, /português do Brasil/);
   assert.deepEqual(body.generationConfig.responseJsonSchema.required, ["summary", "steps", "alerts"]);
+});
+
+test("browser-side masking does not cause the function to reject a document at the character limit", async (t) => {
+  t.mock.property(process, "env", { ...process.env, GEMINI_API_KEY: "server-key" });
+  const fetch = t.mock.method(globalThis, "fetch", async () => candidate(JSON.stringify(explanation)));
+  const text = "CPF 12345678901; CNPJ 12.345.678/0001 - 90. ".padEnd(maxDocumentLength, "x");
+  const translation = await translateText(text, (path, options) => handler(new Request(new URL(path, url), options)));
+
+  assert.equal(translation.source, "gemini");
+  assert.equal(fetch.mock.callCount(), 1);
+  const sent = JSON.parse(fetch.mock.calls[0].arguments[1].body).contents[0].parts[0].text;
+  assert.ok(sent.length <= maxDocumentLength);
+  assert.match(sent, /^CPF \[oculto\]; CNPJ \[oculto\]\. /);
+  assert.doesNotMatch(sent, /12345678901|12\.345\.678/);
 });
 
 test("the function rejects methods, invalid bodies and oversized documents without calling Gemini", async (t) => {

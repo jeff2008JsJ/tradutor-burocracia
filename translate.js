@@ -13,7 +13,7 @@ export async function translateText(text, fetchExplanation = fetch) {
         headers: { "Content-Type": "application/json" },
         redirect: "error",
         signal: controller.signal,
-        body: JSON.stringify({ text: maskTaxIds(trimmed) }),
+        body: JSON.stringify({ text: maskTaxIds(trimmed, { compact: true }) }),
       });
       if (response.ok) explanation = readExplanation(await response.json());
     } catch {

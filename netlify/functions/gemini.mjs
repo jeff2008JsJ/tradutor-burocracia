@@ -43,7 +43,7 @@ export default async function handler(request) {
       signal: AbortSignal.timeout(8_000),
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: instructions }] },
-        contents: [{ role: "user", parts: [{ text: maskTaxIds(text.trim()) }] }],
+        contents: [{ role: "user", parts: [{ text: maskTaxIds(text.trim(), { compact: true }) }] }],
         generationConfig: { responseMimeType: "application/json", responseJsonSchema: explanationSchema, maxOutputTokens: 4_096 },
       }),
     });

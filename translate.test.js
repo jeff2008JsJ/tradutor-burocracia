@@ -22,7 +22,7 @@ test("the browser sends only masked text and uses Gemini while preserving locall
   assert.equal(url, "/.netlify/functions/gemini");
   assert.equal(options.method, "POST");
   assert.ok(options.signal instanceof AbortSignal);
-  assert.deepEqual(JSON.parse(options.body), { text: document.replace("123.456.789-01", "[documento oculto]") });
+  assert.deepEqual(JSON.parse(options.body), { text: document.replace("123.456.789-01", "[oculto]") });
 });
 
 test("the browser falls back to unchanged local analysis on missing key or function, rate limit, and upstream errors", async () => {

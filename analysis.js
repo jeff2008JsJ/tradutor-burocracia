@@ -458,14 +458,15 @@ export function analyze(text, now = new Date()) {
   };
 }
 
-export function maskTaxIds(text, { preserveBarePhone = false } = {}) {
+export function maskTaxIds(text, { preserveBarePhone = false, compact = false } = {}) {
+  const placeholder = compact ? "[oculto]" : HIDDEN_TAX_ID;
   const masked = text
-    .replaceAll(new RegExp(FORMATTED_CPF, "g"), HIDDEN_TAX_ID)
-    .replaceAll(new RegExp(FORMATTED_CNPJ, "g"), HIDDEN_TAX_ID)
-    .replace(/(?<!\d)\d{14}(?!\d)/g, HIDDEN_TAX_ID);
+    .replaceAll(new RegExp(FORMATTED_CPF, "g"), placeholder)
+    .replaceAll(new RegExp(FORMATTED_CNPJ, "g"), placeholder)
+    .replace(/(?<!\d)\d{14}(?!\d)/g, placeholder);
   return preserveBarePhone
-    ? masked.replaceAll(new RegExp(LABELED_CPF, "gi"), `$1${HIDDEN_TAX_ID}`)
-    : masked.replace(/(?<!\d)\d{11}(?!\d)/g, HIDDEN_TAX_ID);
+    ? masked.replaceAll(new RegExp(LABELED_CPF, "gi"), `$1${placeholder}`)
+    : masked.replace(/(?<!\d)\d{11}(?!\d)/g, placeholder);
 }
 
 export function formatDeadline({ purpose, label }) {
