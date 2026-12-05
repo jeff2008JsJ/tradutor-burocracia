@@ -128,6 +128,14 @@ test("prioritizes the earlier scheduling deadline and labels both medical dates"
   }
 });
 
+test("recognizes common wording between a scheduling cutoff and its date", () => {
+  for (const wording of ["até o dia", "até dia", "até a data de"]) {
+    const result = analyze(`Guia de retorno\nAgendar ${wording} 22/05/2026`, today);
+    assert.equal(formatDeadline(result.deadline), "Agendar até 22/05/2026");
+    assert.match(whatsappMessages(result, "", "")[1], /Agendar até 22\/05\/2026/);
+  }
+});
+
 test("recognizes common document types and falls back on unknown text", () => {
   for (const [text, type] of [
     ["Conta de água", "Conta de consumo"], ["Contrato de locação", "Contrato"],
