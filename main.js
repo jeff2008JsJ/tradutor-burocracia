@@ -1,4 +1,4 @@
-import { analyze, exampleText, maskTaxIds, whatsappMessages } from "./analysis.js";
+import { analyze, exampleText, formatDeadline, maskTaxIds, whatsappMessages } from "./analysis.js";
 import "./style.css";
 
 const byId = (id) => document.getElementById(id);
@@ -89,7 +89,7 @@ function translateDocument() {
   byId("summary").textContent = doc.summary;
   renderList("steps", doc.steps);
   byId("deadline-title").textContent = isMedical ? "Prazo ou retorno indicado" : "Prazo que você não pode perder";
-  byId("deadline-date").textContent = deadline?.label ?? firstRelative ?? candidate?.label ?? "Não identificado";
+  byId("deadline-date").textContent = deadline ? formatDeadline(deadline) : firstRelative ?? candidate?.label ?? "Não identificado";
   byId("deadline-note").textContent = deadline
     ? `${remaining(deadline.days)} Confirme o prazo no documento original.`
     : firstRelative
@@ -98,7 +98,10 @@ function translateDocument() {
         ? `Data no texto, não identificada como prazo. ${remaining(candidate.days)}`
         : "Não encontrei uma data-limite clara. Confira o original ou fale com quem o enviou.";
   renderList("other-deadlines", [
-    ...earlierDeadlines.map(({ label, days }) => `Prazo anterior: ${label}. ${remaining(days)}`),
+    ...earlierDeadlines.map((date) => {
+      const prefix = date.purpose ? "" : isMedical ? "Outra data indicada: " : "Prazo anterior: ";
+      return `${prefix}${formatDeadline(date)}. ${remaining(date.days)}`;
+    }),
     ...relativeDeadlines.slice(deadline ? 0 : 1),
   ]);
   renderDefinitions("fields", fields);

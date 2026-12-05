@@ -128,7 +128,11 @@ const glossary = [
 
 const DATE = /\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})\b/g;
 const DEADLINE = /\b(prazo|data limite|vencimento|vence|pagar ate|defesa ate|responder ate|entregar ate|comparecer ate|validade|vigencia ate|retorno ate)\b/;
-const MEDICAL_DEADLINE = /\b(?:retornar|agendar(?:\s+(?:o\s+)?(?:retorno|consulta))?|agendamento)\s+ate\b/;
+const MEDICAL_DATE_ACTIONS = [
+  ["Agendar até", /\b(?:agendar(?:\s+(?:[ao]\s+)?(?:retorno|consulta))?|agendamento)\s+ate[\s:]*$/],
+  ["Retorno até", /\b(?:retorno|retornar)\s+ate[\s:]*$/],
+  ["Retorno em", /\b(?:retorno|retornar)(?:\s+em[\s:]*|\s*:\s*)$/],
+];
 const RELATIVE_RETURN = new RegExp(String.raw`\b(?:retorno|retornar|agendar(?:\s+(?:o\s+)?(?:retorno|consulta))?)\s+(?:em|at[eé]|dentro de)\s+[1-9]\d*\s+(?:dias?(?:\s+(?:[uú]til|[uú]teis|corrido[s]?))?|semanas?|m[eê]s(?:es)?)\b(?:\s+(?:(?:a contar|a partir)\s+d[aeo]|ap[oó]s\s+[ao])\s+(?:alta|consulta|emiss[aã]o|exame)\b(?:\s*\(\s*${DATE.source}\s*\)|\s+em\s+${DATE.source})?)?`, "gi");
 const NON_DEADLINE = /\b(emissao|coleta|nascimento|realizacao|autuacao em|publicacao|assinatura|infracao em)\b/;
 const VALIDITY_START = /\bvigencia\b\s*:?\s*(?:de\b)?$/;
@@ -159,13 +163,18 @@ function datesFrom(text, now, isMedical, referenceDates) {
       const startsValidity = Boolean(next) && VALIDITY_START.test(context) && RANGE_SEPARATOR.test(normalize(line.slice(lastEnd, next.index)));
       if (startsValidity) validityEnd = next.index;
       if (+y < 1900 || valid.getUTCMonth() + 1 !== +m || valid.getUTCDate() !== +d) continue;
-      const explicit = !startsValidity && (match.index === validityEnd || DEADLINE.test(context) || (isMedical && MEDICAL_DEADLINE.test(context)));
+      const action = isMedical && MEDICAL_DATE_ACTIONS.find(([, pattern]) => pattern.test(context));
+      const explicit = !startsValidity && (match.index === validityEnd || DEADLINE.test(context) || Boolean(action));
       const date = { label: `${d.padStart(2, "0")}/${m.padStart(2, "0")}/${y}`, days: epoch - today, explicit, historical: !explicit && (startsValidity || NON_DEADLINE.test(context)) };
-      const existing = dates.get(date.label);
-      if (!existing || explicit || (existing.historical && !date.historical)) dates.set(date.label, date);
+      if (explicit && action) date.purpose = action[0];
+      const key = formatDeadline(date);
+      const existing = dates.get(key);
+      if (!existing || explicit || (existing.historical && !date.historical)) dates.set(key, date);
     }
   }
-  return [...dates.values()].sort((a, b) => b.days - a.days);
+  const values = [...dates.values()];
+  const labeled = new Set(values.filter(({ purpose }) => purpose).map(({ label }) => label));
+  return values.filter(({ purpose, label }) => purpose || !labeled.has(label)).sort((a, b) => b.days - a.days);
 }
 
 function issuerFrom(text, doc) {
@@ -191,8 +200,10 @@ export function analyze(text, now = new Date()) {
     [...instruction[0].matchAll(DATE)].map((date) => instruction.index + date.index)));
   const dates = datesFrom(text, now, isMedical, referenceDates);
   const explicit = dates.filter((date) => date.explicit);
+  if (isMedical) explicit.sort((a, b) => a.days - b.days);
   const deadline = explicit[0] ?? null;
-  const earlierDeadlines = explicit.slice(1).reverse();
+  const earlierDeadlines = explicit.slice(1);
+  if (!isMedical) earlierDeadlines.reverse();
   const candidate = dates.find((date) => !date.historical) ?? null;
   const issuer = issuerFrom(text, doc);
   const reference = text.match(/\b(?:protocolo|auto de infra[çc][ãa]o)(?:[ \t]+(?:n[úu]mero|n[.º°o]+))?[ \t]*[:#-]?[ \t]*([a-z0-9./-]*\d[a-z0-9./-]*)/i)?.[1];
@@ -217,15 +228,20 @@ export function maskTaxIds(text) {
   return text.replace(/(?<!\d)(?:\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{3}\.\d{3}\.\d{3}-\d{2}|\d{14}|\d{11})(?!\d)/g, "[documento oculto]");
 }
 
+export function formatDeadline({ purpose, label }) {
+  return purpose ? `${purpose} ${label}` : label;
+}
+
 export function whatsappMessages(result, name, details) {
-  const { doc, issuer, reference, amounts, deadline, relativeDeadlines } = result;
+  const { doc, issuer, reference, amounts, deadline, earlierDeadlines, relativeDeadlines } = result;
   const isMedical = Boolean(doc.medicalSubject);
   const opening = name.trim() ? `Olá, meu nome é ${name.trim()}.` : "Olá!";
+  const dates = deadline ? [deadline, ...(isMedical ? earlierDeadlines : [])] : [];
   const subject = [
     `Escrevo sobre ${doc.medicalSubject ?? "um documento que recebi"}${!isMedical && issuer ? ` de ${issuer}` : ""}.`,
     !isMedical && reference ? `Referência: ${reference}.` : "",
     !isMedical && amounts.length === 1 ? `Valor informado: ${amounts[0]}.` : "",
-    deadline ? `Data indicada no documento: ${deadline.label}.` : "",
+    ...dates.map((date) => date.purpose ? `${formatDeadline(date)}.` : `Data indicada no documento: ${date.label}.`),
     ...relativeDeadlines.map((label) => `Orientação de prazo: ${label}.`),
   ].filter(Boolean).join(" ");
   const extra = details.trim();

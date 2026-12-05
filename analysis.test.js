@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { analyze, exampleText, maskTaxIds, whatsappMessages } from "./analysis.js";
+import { analyze, exampleText, formatDeadline, maskTaxIds, whatsappMessages } from "./analysis.js";
 
 const today = new Date(2026, 4, 12, 23);
 
@@ -113,6 +113,18 @@ test("keeps business-day units and their starting events in the instruction and 
     const result = analyze(`Guia de retorno\n${instruction}`, today);
     assert.deepEqual(result.relativeDeadlines, [instruction]);
     assert.ok(whatsappMessages(result, "", "")[1].includes(`${instruction}.`));
+  }
+});
+
+test("prioritizes the earlier scheduling deadline and labels both medical dates", () => {
+  for (const returnDate of ["10/06/2026", "22/05/2026"]) {
+    const result = analyze(`Guia de retorno\nAgendar até 22/05/2026\nRetornar em ${returnDate}`, today);
+    assert.equal(formatDeadline(result.deadline), "Agendar até 22/05/2026");
+    assert.deepEqual(result.earlierDeadlines.map(formatDeadline), [`Retorno em ${returnDate}`]);
+    for (const message of whatsappMessages(result, "", "")) {
+      assert.ok(message.includes("Agendar até 22/05/2026."));
+      assert.ok(message.includes(`Retorno em ${returnDate}.`));
+    }
   }
 });
 
