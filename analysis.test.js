@@ -108,6 +108,14 @@ test("defines hemoglobin without inferring a diagnosis from a flagged result", (
   assert.doesNotMatch(whatsappMessages(result, "", "")[1], /hemoglobina|10,8|baixa/i);
 });
 
+test("keeps business-day units and their starting events in the instruction and reply", () => {
+  for (const instruction of ["Retornar em 1 dia útil após a alta", "Retornar em 3 dias úteis após o exame"]) {
+    const result = analyze(`Guia de retorno\n${instruction}`, today);
+    assert.deepEqual(result.relativeDeadlines, [instruction]);
+    assert.ok(whatsappMessages(result, "", "")[1].includes(`${instruction}.`));
+  }
+});
+
 test("recognizes common document types and falls back on unknown text", () => {
   for (const [text, type] of [
     ["Conta de água", "Conta de consumo"], ["Contrato de locação", "Contrato"],
