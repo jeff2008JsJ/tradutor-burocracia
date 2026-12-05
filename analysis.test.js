@@ -80,6 +80,16 @@ test("recognizes a relative deadline with a parenthesized written duration", () 
   }
 });
 
+test("keeps an explicit cutoff alongside a relative deadline in the same clause", () => {
+  const text = "Prazo de 7 (sete) dias úteis, até 30/05/2026";
+  const result = analyze(text, today);
+  assert.equal(result.deadline?.label, "30/05/2026");
+  assert.deepEqual(result.relativeDeadlines, [text]);
+  for (const message of whatsappMessages(result, "", "")) {
+    assert.match(message, /Data indicada no documento: 30\/05\/2026\./);
+  }
+});
+
 test("finds conflicting relative deadlines at the end of long pasted text without duplicating repeated clauses", () => {
   const first = "Prazo de 15 dias após recebimento";
   const second = "Prazo de 30 dias após recebimento";

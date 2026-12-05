@@ -150,8 +150,8 @@ function datesFrom(text, now) {
       const lastRelative = [...context.matchAll(RELATIVE_DEADLINE)].at(-1);
       const afterRelative = lastRelative ? context.slice(lastRelative.index + lastRelative[0].length) : context;
       const dateContext = normalize(afterRelative);
-      const hasDeadlineLabel = DEADLINE.test(dateContext);
       const hasUntilMarker = UNTIL_DATE.test(dateContext);
+      const hasDeadlineLabel = DEADLINE.test(dateContext) || (lastRelative && hasUntilMarker);
       const hasDirectMarker = hasUntilMarker || DIRECT_DEADLINE.test(dateContext);
       const historical = startsValidity || NON_DEADLINE.test(normalize(context));
       const endsValidity = match.index === validityEnd;
