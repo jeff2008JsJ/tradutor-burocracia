@@ -74,6 +74,16 @@ test("preserves negative currency amounts in extracted fields and messages", () 
   assert.match(whatsappMessages(credit, "", "")[0], /Valor informado: -R\$ 50,00/);
 });
 
+test("identifies the INSS from the header without mistaking the beneficiary for the issuer", () => {
+  const result = analyze("Notificação do INSS\nBeneficiário: Maria Oliveira", today);
+  assert.equal(Object.fromEntries(result.fields).Emissor, "INSS");
+  assert.match(whatsappMessages(result, "", "")[1], /recebi de INSS/);
+  assert.doesNotMatch(whatsappMessages(result, "", "")[1], /Maria Oliveira/);
+  assert.equal(analyze("Benefício previdenciário\nInstituto Nacional do Seguro Social\nBeneficiário: Maria Oliveira", today).issuer, "INSS");
+  assert.equal(analyze("Notificação do INSS\nEmissor: Agência da Previdência Social\nBeneficiário: Maria Oliveira", today).issuer, "Agência da Previdência Social");
+  assert.equal(analyze("Boleto bancário\nBeneficiário: Maria Oliveira", today).issuer, undefined);
+});
+
 test("includes confirmed details and omits identity numbers and payment codes from messages", () => {
   const result = analyze("Boleto\nCPF: 123.456.789-01\nCNPJ: 12.345.678/0001-90\nLinha digitável: 00190.00009 01234.567890 12345.678901 2 12345678901234\nProtocolo nº EX-20481", today);
   assert.equal(Object.fromEntries(result.fields).CPF, "***.***.***-**");

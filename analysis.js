@@ -11,6 +11,7 @@ export function exampleText(now = new Date()) {
 }
 
 const normalize = (text) => text.normalize("NFD").replace(/\p{Mark}/gu, "").toLowerCase();
+const INSS_HEADER = /^(?:inss\b|instituto nacional do seguro social\b|(?:notificacao|comunicado|carta|intimacao)\b.*\b(?:inss|instituto nacional do seguro social)\b)/;
 
 const documents = [
   {
@@ -48,8 +49,8 @@ const documents = [
   },
   {
     name: "Carta ou notificação",
-    titlePattern: /^(?:inss\b|(?:notificacao|comunicado|carta|intimacao)\b.*\binss\b)/,
-    pattern: /\b(notificacao|comunicado|intimacao|exigencia|inss|previdencia|beneficio|instituicao financeira)\b/,
+    titlePattern: INSS_HEADER,
+    pattern: /\b(notificacao|comunicado|intimacao|exigencia|inss|instituto nacional do seguro social|previdencia|beneficio|instituicao financeira)\b/,
     summary: "Este documento parece comunicar uma decisão ou solicitar uma resposta. Ele não significa necessariamente que você precisa pagar algo.",
     steps: ["Confirme o remetente pelo site ou telefone oficial, sem usar links do documento se houver dúvida.", "Confira se estão pedindo documentos ou uma resposta e guarde o comprovante de envio."],
   },
@@ -141,8 +142,13 @@ function datesFrom(text, now) {
   return [...dates.values()].sort((a, b) => b.days - a.days);
 }
 
-function issuerFrom(text) {
-  return text.match(/^(?:empresa|concession[aá]ria|[oó]rg[aã]o(?: autuador)?|emissor|emitente|laborat[oó]rio|benefici[aá]rio)\s*:[ \t]*([^\r\n]{2,100})/im)?.[1].trim();
+function issuerFrom(text, doc) {
+  const labeled = text.match(/^[ \t]*(?:empresa|concession[aá]ria|[oó]rg[aã]o(?: autuador)?|emissor|emitente|laborat[oó]rio)[ \t]*:[ \t]*([^\r\n]{2,100})/im)?.[1].trim();
+  if (labeled) return labeled;
+  if (doc.name === "Carta ou notificação") {
+    const headers = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).slice(0, 3);
+    if (headers.some((header) => INSS_HEADER.test(normalize(header)))) return "INSS";
+  }
 }
 
 export function analyze(text, now = new Date()) {
@@ -157,7 +163,7 @@ export function analyze(text, now = new Date()) {
   const deadline = explicit[0] ?? null;
   const earlierDeadlines = explicit.slice(1).reverse();
   const candidate = dates.find((date) => !date.historical) ?? null;
-  const issuer = issuerFrom(text);
+  const issuer = issuerFrom(text, doc);
   const reference = text.match(/\b(?:protocolo|auto de infra[çc][ãa]o)(?:[ \t]+(?:n[úu]mero|n[.º°o]+))?[ \t]*[:#-]?[ \t]*([a-z0-9./-]*\d[a-z0-9./-]*)/i)?.[1];
   const amountMatches = text.matchAll(/(?:([-−])[ \t]*)?R\$[ \t]*([-−])?[ \t]*(\d+(?:\.\d{3})*(?:,\d{2})?)(?!\d)/g);
   const amounts = [...new Set([...amountMatches].map(([, before, after, value]) => `${before || after ? "-" : ""}R$ ${value}`))];
