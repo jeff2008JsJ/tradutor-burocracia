@@ -57,6 +57,16 @@ test("recognizes common document types and falls back on unknown text", () => {
   ]) assert.equal(analyze(text, today).doc.name, type);
 });
 
+test("ranks document titles and strong context above generic fields", () => {
+  for (const [text, type] of [
+    ["FATURA DE ENERGIA\nNúmero do contrato: ABC-12\nConsumo: 100 kWh", "Conta de consumo"],
+    ["Número do contrato: ABC-12\nConsumo: 100 kWh", "Conta de consumo"],
+    ["Notificação do INSS\nBeneficiário: Maria Oliveira", "Carta ou notificação"],
+    ["Beneficiário: Maria Oliveira\nDecisão de benefício do INSS", "Carta ou notificação"],
+    ["CONTRATO DE FORNECIMENTO\nEnergia elétrica", "Contrato"],
+  ]) assert.equal(analyze(text, today).doc.name, type);
+});
+
 test("includes confirmed details and omits identity numbers and payment codes from messages", () => {
   const result = analyze("Boleto\nCPF: 123.456.789-01\nCNPJ: 12.345.678/0001-90\nLinha digitável: 00190.00009 01234.567890 12345.678901 2 12345678901234\nProtocolo nº EX-20481", today);
   assert.equal(Object.fromEntries(result.fields).CPF, "***.***.***-**");

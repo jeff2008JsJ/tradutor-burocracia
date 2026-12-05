@@ -27,7 +27,9 @@ const documents = [
   },
   {
     name: "Contrato",
-    pattern: /\b(contrato|contratante|contratada|clausula|vigencia|rescisao)\b/,
+    titlePattern: /^contrato\b/,
+    pattern: /\b(contratante|contratada|clausula|rescisao)\b/,
+    weakPattern: /\b(contrato|vigencia)\b/,
     summary: "Este documento parece registrar um acordo. Ele pode indicar o que cada parte precisa cumprir, por quanto tempo e em que condições.",
     steps: ["Confira valores, obrigações, duração e regras de cancelamento antes de aceitar ou assinar.", "Peça por escrito a explicação de qualquer cláusula que não esteja clara."],
   },
@@ -39,12 +41,14 @@ const documents = [
   },
   {
     name: "Boleto ou cobrança",
-    pattern: /\b(boleto|linha digitavel|fatura|cobranca|inadimplencia|negativacao|beneficiario)\b/,
+    pattern: /\b(boleto|linha digitavel|cobranca|inadimplencia|negativacao)\b/,
+    weakPattern: /\b(fatura|beneficiario)\b/,
     summary: "Este documento parece pedir um pagamento. Não use o código ou link antes de confirmar de onde veio a cobrança.",
     steps: ["Abra o canal oficial da empresa por conta própria e confirme o beneficiário e o valor.", "Se não reconhecer a cobrança, peça o detalhamento e guarde o protocolo antes de pagar."],
   },
   {
     name: "Carta ou notificação",
+    titlePattern: /^(?:inss\b|(?:notificacao|comunicado|carta|intimacao)\b.*\binss\b)/,
     pattern: /\b(notificacao|comunicado|intimacao|exigencia|inss|previdencia|beneficio|instituicao financeira)\b/,
     summary: "Este documento parece comunicar uma decisão ou solicitar uma resposta. Ele não significa necessariamente que você precisa pagar algo.",
     steps: ["Confirme o remetente pelo site ou telefone oficial, sem usar links do documento se houver dúvida.", "Confira se estão pedindo documentos ou uma resposta e guarde o comprovante de envio."],
@@ -143,7 +147,11 @@ function issuerFrom(text) {
 
 export function analyze(text, now = new Date()) {
   const plain = normalize(text);
-  const doc = documents.find(({ pattern }) => pattern.test(plain)) ?? fallback;
+  const title = plain.trimStart().split(/\r?\n/, 1)[0];
+  const doc = documents.find(({ pattern, titlePattern }) => (titlePattern ?? pattern).test(title))
+    ?? documents.find(({ pattern }) => pattern.test(plain))
+    ?? documents.find(({ weakPattern }) => weakPattern?.test(plain))
+    ?? fallback;
   const dates = datesFrom(text, now);
   const explicit = dates.filter((date) => date.explicit);
   const deadline = explicit[0] ?? null;
