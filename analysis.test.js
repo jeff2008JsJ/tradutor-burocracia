@@ -148,6 +148,15 @@ test("does not surface historical return labels or past appointments as deadline
   assert.doesNotMatch(whatsappMessages(result, "", "")[1], /(?:08|10|18)\/05\/2026/);
 });
 
+test("recognizes a scheduling cutoff after a reference to the last return", () => {
+  for (const context of ["Após o último retorno,", "Após o último retorno em 08/05/2026,"]) {
+    const result = analyze(`Guia de retorno\n${context} agendar até 22/05/2026`, today);
+    assert.equal(formatDeadline(result.deadline), "Agendar até 22/05/2026");
+    assert.deepEqual(result.earlierDeadlines, []);
+    assert.doesNotMatch(whatsappMessages(result, "", "")[1], /08\/05\/2026/);
+  }
+});
+
 test("recognizes common document types and falls back on unknown text", () => {
   for (const [text, type] of [
     ["Conta de água", "Conta de consumo"], ["Contrato de locação", "Contrato"],
