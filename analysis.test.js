@@ -86,6 +86,15 @@ test("returns ambiguous dates for confirmation without choosing one as the deadl
   }
 });
 
+test("keeps the labeled deadline when another date is labeled as an appointment or reference", () => {
+  for (const label of ["atendimento agendado para", "Atendimento:", "agendado para", "emissão em", "fatura de", "fatura emitida em", "publicação em"]) {
+    const result = analyze(`Prazo para contestar 20/05/2026, ${label} 30/05/2026`, today);
+    assert.equal(result.deadline?.label, "20/05/2026", label);
+    assert.deepEqual(result.ambiguousDeadlines, [], label);
+    assert.deepEqual(result.otherDeadlines, [], label);
+  }
+});
+
 test("recognizes a relative deadline with a parenthesized written duration", () => {
   for (const text of [
     "Prazo de 7 (sete) dias úteis a partir de 14 de maio de 2026",
