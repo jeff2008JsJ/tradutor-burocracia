@@ -132,20 +132,25 @@ const glossary = [
 
 const DATE = /\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})\b/g;
 const DEADLINE = /\b(prazo|data limite|vencimento|vence|pagar ate|defesa ate|responder ate|entregar ate|comparecer ate|validade|vigencia ate|retorno ate)\b/;
+const SCHEDULE_ACTION = String.raw`(?:agendar(?:\s+(?:[ao]\s+)?(?:retorno|consulta))?|agendamento)`;
+const RETURN_ACTION = String.raw`(?:retorno|retornar)`;
+const DATE_QUALIFIER = String.raw`(?:\s+(?:(?:o\s+)?dia|(?:a\s+)?data\s+de))?[\s:]*`;
+const NEGATION = String.raw`n[aã]o\s+(?:deve\s+)?`;
 const MEDICAL_DATE_ACTIONS = [
-  ["Agendar até", /\b(?:agendar(?:\s+(?:[ao]\s+)?(?:retorno|consulta))?|agendamento)\s+ate(?:\s+(?:(?:o\s+)?dia|(?:a\s+)?data\s+de))?[\s:]*$/],
-  ["Retorno até", /\b(?:retorno|retornar)\s+ate(?:\s+(?:(?:o\s+)?dia|(?:a\s+)?data\s+de))?[\s:]*$/],
+  ["Agendar até", new RegExp(String.raw`\b${SCHEDULE_ACTION}\s+ate${DATE_QUALIFIER}$`)],
+  ["Retorno até", new RegExp(String.raw`\b${RETURN_ACTION}\s+ate${DATE_QUALIFIER}$`)],
   ["Prazo para retornar em", /\bprazo\s+(?:para|de)\s+(?:retorno|retornar)\s+em[\s:]*$/],
   ["Retorno em", /\b(?:retorno|retornar)(?:\s+em[\s:]*|\s*:\s*)$/],
 ];
 const HISTORICAL_RETURN = /\b(?:(?:ultimo|anterior)\s+retorno|retorno(?:\s+(?:medico|ambulatorial))?\s+(?:ultimo|anterior))(?:\s+em)?[\s:]*$/;
-const RELATIVE_RETURN = new RegExp(String.raw`\b(?:retorno|retornar|agendar(?:\s+(?:o\s+)?(?:retorno|consulta))?)\s+(?:em|at[eé]|dentro de)\s+[1-9]\d*\s+(?:dias?(?:\s+(?:[uú]til|[uú]teis|corrido[s]?))?|semanas?|m[eê]s(?:es)?)\b(?:\s+(?:(?:a contar|a partir)\s+d[aeo]|ap[oó]s\s+[ao])\s+(?:alta|consulta|emiss[aã]o|exame)\b(?:\s*\(\s*${DATE.source}\s*\)|\s+em\s+${DATE.source})?)?`, "gi");
+const RELATIVE_RETURN = new RegExp(String.raw`\b(?<negated>${NEGATION})?(?:${RETURN_ACTION}|${SCHEDULE_ACTION})\s+(?:em|at[eé]|dentro de)\s+[1-9]\d*\s+(?:dias?(?:\s+(?:[uú]til|[uú]teis|corrido[s]?))?|semanas?|m[eê]s(?:es)?)\b(?:\s+(?:(?:a contar|a partir)\s+d[aeo]|ap[oó]s\s+[ao])\s+(?:alta|consulta|emiss[aã]o|exame)\b(?:\s*\(\s*${DATE.source}\s*\)|\s+em\s+${DATE.source})?)?`, "gi");
+const NEGATED_FIXED_RETURN = new RegExp(String.raw`\b${NEGATION}(?:${RETURN_ACTION}|${SCHEDULE_ACTION})\s+at[eé]${DATE_QUALIFIER}${DATE.source}`, "gi");
 const NON_DEADLINE = /\b(emissao|coleta|nascimento|realizacao|autuacao em|publicacao|assinatura|infracao em)\b/;
 const VALIDITY_START = /\bvigencia\b\s*:?\s*(?:de\b)?$/;
 const RANGE_SEPARATOR = /^\s*(?:a|ate|[-–—])\s*$/;
 const dayNumber = (year, month, day) => Date.UTC(year, month - 1, day) / 86400000;
 
-function datesFrom(text, now, isMedical, referenceDates) {
+function datesFrom(text, now, isMedical, excludedDates) {
   const today = dayNumber(now.getFullYear(), now.getMonth() + 1, now.getDate());
   const dates = new Map();
   const lines = text.split("\n");
@@ -162,7 +167,7 @@ function datesFrom(text, now, isMedical, referenceDates) {
       const valid = new Date(epoch * 86400000);
       const prefix = line.slice(lastEnd, match.index).trim();
       lastEnd = match.index + match[0].length;
-      if (referenceDates.has(lineOffset + match.index)) continue;
+      if (excludedDates.has(lineOffset + match.index)) continue;
       const previous = lines[index - 1]?.trim() ?? "";
       const context = normalize(prefix || (line.trimStart().startsWith(match[0]) && ![...previous.matchAll(DATE)].length ? previous : ""));
       const next = matches[position + 1];
@@ -202,10 +207,16 @@ export function analyze(text, now = new Date()) {
     ?? fallback;
   const isMedical = Boolean(doc.medicalSubject);
   const relativeMatches = isMedical ? [...text.matchAll(RELATIVE_RETURN)] : [];
-  const relativeDeadlines = [...new Set(relativeMatches.map(([label]) => label.replace(/\s+/g, " ")))];
-  const referenceDates = new Set(relativeMatches.flatMap((instruction) =>
+  const negatedFixed = isMedical ? [...text.matchAll(NEGATED_FIXED_RETURN)] : [];
+  const relativeDeadlines = [...new Set(relativeMatches.filter(({ groups }) => !groups.negated).map(([label]) => label.replace(/\s+/g, " ")))];
+  const negated = [...negatedFixed, ...relativeMatches.filter(({ groups }) => groups.negated)].sort((a, b) => a.index - b.index);
+  const medicalInstructions = [...new Set(negated.map((match) => {
+    const tail = text.slice(match.index + match[0].length).match(/^[^.!?;\r\n]*(?:[.!?])?/)[0];
+    return (match[0] + tail).replace(/\s+/g, " ").trim();
+  }))];
+  const excludedDates = new Set([...relativeMatches, ...negatedFixed].flatMap((instruction) =>
     [...instruction[0].matchAll(DATE)].map((date) => instruction.index + date.index)));
-  const dates = datesFrom(text, now, isMedical, referenceDates);
+  const dates = datesFrom(text, now, isMedical, excludedDates);
   const explicit = dates.filter((date) => date.explicit);
   if (isMedical) explicit.sort((a, b) => Number(isReturnAppointment(a)) - Number(isReturnAppointment(b)) || a.days - b.days);
   const deadline = explicit[0] ?? null;
@@ -228,7 +239,7 @@ export function analyze(text, now = new Date()) {
     const expression = normalized === "valor de referencia" ? "referencias?|valores? de referencia" : normalized === "alterado" ? "alterad[oa]s?" : normalized;
     return new RegExp(`\\b(?:${expression})\\b`).test(plain);
   });
-  return { doc, fields, terms, deadline, earlierDeadlines, relativeDeadlines, candidate, issuer, reference, amounts };
+  return { doc, fields, terms, deadline, earlierDeadlines, relativeDeadlines, medicalInstructions, candidate, issuer, reference, amounts };
 }
 
 export function maskTaxIds(text, { preserveBarePhone = false } = {}) {
@@ -251,7 +262,7 @@ export function isOverdueDeadline(date) {
 }
 
 export function whatsappMessages(result, name, details) {
-  const { doc, issuer, reference, amounts, deadline, earlierDeadlines, relativeDeadlines } = result;
+  const { doc, issuer, reference, amounts, deadline, earlierDeadlines, relativeDeadlines, medicalInstructions } = result;
   const isMedical = Boolean(doc.medicalSubject);
   const opening = name.trim() ? `Olá, meu nome é ${maskTaxIds(name.trim())}.` : "Olá!";
   const dates = deadline ? [deadline, ...(isMedical ? earlierDeadlines : [])] : [];
@@ -269,8 +280,13 @@ export function whatsappMessages(result, name, details) {
   const contest = isMedical
     ? "Gostaria de pedir a revisão de uma informação do documento. Podem indicar um canal seguro e explicar como solicitar a correção?"
     : "Gostaria de registrar minha contestação. Podem informar o motivo e o detalhamento, o canal oficial para revisão e o prazo para enviar os comprovantes? Peço também o número do protocolo.";
+  const returnQuestion = medicalInstructions.length
+    ? "Podem confirmar a orientação sobre quando devo marcar o retorno?"
+    : deadline || relativeDeadlines.length || doc.name === "Pedido de retorno"
+      ? "Podem confirmar o prazo e como agendar o retorno?"
+      : "Podem confirmar como posso conversar com a equipe sobre o resultado e se preciso agendar um retorno?";
   const reply = isMedical
-    ? `${deadline || relativeDeadlines.length || doc.name === "Pedido de retorno" ? "Podem confirmar o prazo e como agendar o retorno?" : "Podem confirmar como posso conversar com a equipe sobre o resultado e se preciso agendar um retorno?"} Se for necessário compartilhar o documento, por favor indiquem um canal seguro.`
+    ? `${returnQuestion} Se for necessário compartilhar o documento, por favor indiquem um canal seguro.`
     : "Podem confirmar o que preciso fazer, por qual canal e em que prazo? Se for necessário enviar documentos, por favor me digam quais.";
   return [contest, reply].map((message) => [opening, subject, extra, message, "Agradeço pela ajuda."].filter(Boolean).join("\n\n"));
 }

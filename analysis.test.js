@@ -169,6 +169,22 @@ test("recognizes a scheduling cutoff after a reference to the last return", () =
   }
 });
 
+test("keeps negated return instructions without turning them into deadlines", () => {
+  for (const instruction of ["Não agendar até o dia 22/05/2026 sem confirmação.", "Não retornar até 22/05/2026", "Não agendar até 30 dias após a alta."]) {
+    const result = analyze(`Guia de retorno\n${instruction}`, today);
+    assert.equal(result.deadline, null);
+    assert.equal(result.candidate, null);
+    assert.deepEqual(result.relativeDeadlines, []);
+    assert.deepEqual(result.medicalInstructions, [instruction]);
+    const [, reply] = whatsappMessages(result, "", "");
+    assert.match(reply, /confirmar a orientação sobre quando devo marcar o retorno/);
+    assert.doesNotMatch(reply, /22\/05\/2026|30 dias/);
+  }
+  const mixed = analyze("Guia de retorno\nNão agendar até o dia 22/05/2026; agendar até 25/05/2026.", today);
+  assert.equal(formatDeadline(mixed.deadline), "Agendar até 25/05/2026");
+  assert.deepEqual(mixed.medicalInstructions, ["Não agendar até o dia 22/05/2026"]);
+});
+
 test("recognizes common document types and falls back on unknown text", () => {
   for (const [text, type] of [
     ["Conta de água", "Conta de consumo"], ["Contrato de locação", "Contrato"],

@@ -82,14 +82,16 @@ function generateMessages() {
 function translateDocument() {
   if (!documentText.value.trim() || busy) return;
   result = analyze(documentText.value);
-  const { doc, deadline, candidate, earlierDeadlines, relativeDeadlines, fields, terms } = result;
+  const { doc, deadline, candidate, earlierDeadlines, relativeDeadlines, medicalInstructions, fields, terms } = result;
   const isMedical = Boolean(doc.medicalSubject);
   const [firstRelative] = relativeDeadlines;
   const overdue = (date) => isMedical && isOverdueDeadline(date) ? "Prazo vencido. " : "";
   byId("doc-type").textContent = doc.name;
   const hasOverdueDeadline = isMedical && deadline && [deadline, ...earlierDeadlines].some(isOverdueDeadline);
   byId("summary").textContent = hasOverdueDeadline ? `${doc.summary} Atenção: há um prazo vencido no documento.` : doc.summary;
-  renderList("steps", doc.steps);
+  renderList("steps", medicalInstructions.length
+    ? [...medicalInstructions.map((instruction) => `O documento diz: “${instruction}”`), "Se tiver dúvida, confirme a orientação pelo canal oficial da unidade de saúde."]
+    : doc.steps);
   byId("deadline-title").textContent = isMedical ? "Prazo ou retorno indicado" : "Prazo que você não pode perder";
   byId("deadline-date").textContent = deadline ? formatDeadline(deadline) : firstRelative ?? candidate?.label ?? "Não identificado";
   byId("deadline-note").textContent = deadline
