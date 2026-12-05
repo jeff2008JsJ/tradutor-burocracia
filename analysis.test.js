@@ -106,7 +106,7 @@ test("recognizes monetary amounts after a nonbreaking space or OCR line break", 
 test("identifies the INSS from the header without mistaking the beneficiary for the issuer", () => {
   const result = analyze("Notificação do INSS\nBeneficiário: Maria Oliveira", today);
   assert.equal(Object.fromEntries(result.fields).Emissor, "INSS");
-  assert.match(whatsappMessages(result, "", "")[1], /recebi de INSS/);
+  assert.match(whatsappMessages(result, "", "")[1], /recebi\. Emissor: INSS\./);
   assert.doesNotMatch(whatsappMessages(result, "", "")[1], /Maria Oliveira/);
   assert.equal(analyze("Benefício previdenciário\nInstituto Nacional do Seguro Social\nBeneficiário: Maria Oliveira", today).issuer, "INSS");
   assert.equal(analyze("Notificação do INSS\nEmissor: Agência da Previdência Social\nBeneficiário: Maria Oliveira", today).issuer, "Agência da Previdência Social");
@@ -286,6 +286,11 @@ test("preserves user-provided phone numbers without exposing identifiable CPFs",
   }
 });
 
+test("names the issuer in messages without gluing a preposition to it", () => {
+  const [contest] = whatsappMessages(analyze(exampleText(today), today), "", "");
+  assert.match(contest, /uma notificação de trânsito\. Emissor: Departamento Municipal de Trânsito \(exemplo\)\./);
+});
+
 test("redacts bare CPFs after number labels or whitespace, including line breaks", () => {
   for (const label of ["CPF nº ", "CPF n° ", "CPF no. ", "CPF número ", "CPF:\n", "CPF\tNÚMERO:\n\u00a0"]) {
     const cpf = `${label}12345678909`;
@@ -297,10 +302,21 @@ test("redacts bare CPFs after number labels or whitespace, including line breaks
 
 test("keeps phone numbers separated from CPF labels by blank lines or other text", () => {
   const options = { preserveBarePhone: true };
-  for (const text of ["Mencione CPF\n\n11987654321", "CPF nº:\r\n \t\r\n11987654321", "CPF:\nContato: 11987654321", "CPF\nnº\n11987654321"]) {
+  for (const text of ["Mencione CPF\n\n11987654321", "CPF nº:\r\n \t\r\n11987654321", "CPF:\nContato: 11987654321", "CPF\n\nnº\n11987654321", "CPF\nnº\n\n11987654321"]) {
     assert.equal(maskTaxIds(text, options), text);
     assert.equal(Object.fromEntries(analyze(text, today).fields).CPF, undefined);
   }
   assert.equal(maskTaxIds("CPF\r\nnº 12345678909", options), "CPF\r\nnº [documento oculto]");
   assert.equal(maskTaxIds("CPF:\n12345678909", options), "CPF:\n[documento oculto]");
+});
+
+test("redacts CPFs when the label, number marker, and number occupy consecutive lines", () => {
+  const options = { preserveBarePhone: true };
+  for (const marker of ["nº", "n°", "número"]) {
+    const label = `CPF\n${marker}\n`;
+    for (const number of ["12345678909", "123.456.789-09"]) {
+      assert.equal(maskTaxIds(label + number, options), label + "[documento oculto]");
+      assert.equal(Object.fromEntries(analyze(label + number, today).fields).CPF, "***.***.***-**");
+    }
+  }
 });

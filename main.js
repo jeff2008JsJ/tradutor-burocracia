@@ -1,4 +1,5 @@
 import { analyze, exampleText, maskTaxIds, whatsappMessages } from "./analysis.js";
+import { processPhoto } from "./photo.js";
 import "./style.css";
 
 const byId = (id) => document.getElementById(id);
@@ -7,10 +8,12 @@ const translate = byId("translate");
 const example = byId("example");
 const results = byId("results");
 const photoStatus = byId("photo-status");
+const ocrProgress = byId("ocr-progress");
 const name = byId("name");
 const details = byId("details");
 const takePhoto = byId("take-photo");
 const choosePhoto = byId("choose-photo");
+const inputHint = byId("input-hint");
 const messages = ["contest", "reply"].map((kind) => ({
   text: byId(`${kind}-text`),
   link: byId(`${kind}-link`),
@@ -23,11 +26,11 @@ let result;
 function setBusy(value) {
   busy = value;
   for (const control of [takePhoto, choosePhoto, example, documentText]) control.disabled = value;
-  translate.disabled = value || !documentText.value.trim();
+  translate.disabled = value;
 }
 
 function documentChanged() {
-  translate.disabled = busy || !documentText.value.trim();
+  inputHint.textContent = "";
   if (result) {
     results.hidden = true;
     result = undefined;
@@ -89,7 +92,12 @@ function generateMessages() {
 }
 
 function translateDocument() {
-  if (!documentText.value.trim() || busy) return;
+  if (busy) return;
+  if (!documentText.value.trim()) {
+    inputHint.textContent = "Primeiro tire ou escolha uma foto, ou cole o texto do documento no campo acima.";
+    documentText.focus();
+    return;
+  }
   result = analyze(documentText.value);
   const { doc, alerts, deadline, candidate, otherDeadlines, fields, terms } = result;
   byId("doc-type").textContent = doc.name;
@@ -98,12 +106,17 @@ function translateDocument() {
   renderList("alerts", alerts);
   renderList("steps", doc.steps);
   byId("deadline-card").classList.toggle("overdue", Boolean(deadline && deadline.days < 0));
-  byId("deadline-date").textContent = (deadline ?? candidate)?.label ?? "Não identificado";
+  byId("deadline-card").classList.toggle("neutral", !deadline);
+  byId("deadline-title").textContent = deadline
+    ? "Prazo que você não pode perder"
+    : candidate ? "Data citada no documento" : "Nenhum prazo encontrado";
+  byId("deadline-date").textContent = (deadline ?? candidate)?.label ?? "";
+  byId("deadline-date").hidden = !deadline && !candidate;
   byId("deadline-note").textContent = deadline
     ? `${remaining(deadline.days)} Confirme o prazo no documento original.`
     : candidate
-      ? `Data no texto, não identificada como prazo. ${remaining(candidate.days)}`
-      : "Não encontrei uma data-limite clara. Confira o original ou fale com quem o enviou.";
+      ? `Não reconheci esta data como prazo. ${remaining(candidate.days)} Confira no original se ela é uma data-limite.`
+      : "Não encontrei uma data-limite no texto. Confira o original ou pergunte a quem enviou.";
   renderList("other-deadlines", otherDeadlines.map(({ label, days }) => `${days < 0 ? "Prazo anterior" : "Outro prazo"}: ${label}. ${remaining(days)}`));
   renderDefinitions("fields", fields);
   renderDefinitions("terms", terms);
@@ -113,44 +126,52 @@ function translateDocument() {
   byId("results-title").focus({ preventScroll: true });
 }
 
+function showPhotoFeedback(message, { error = false, progress } = {}) {
+  if (photoStatus.textContent !== message) photoStatus.textContent = message;
+  photoStatus.classList.toggle("status-error", error);
+  if (progress == null) ocrProgress.removeAttribute("value");
+  else ocrProgress.value = progress;
+  ocrProgress.hidden = progress === undefined;
+}
+
+const photoView = {
+  async readPhoto(file, progress) {
+    const { readPhoto } = await import("./ocr.js");
+    return readPhoto(file, progress);
+  },
+  setBusy,
+  showFeedback: showPhotoFeedback,
+  getText: () => documentText.value,
+  setText(text) {
+    documentText.value = text;
+    documentChanged();
+  },
+};
+
 async function photoChanged(event) {
   const file = event.target.files[0];
   event.target.value = "";
   if (!file || busy) return;
-  if (file.size > 25 * 1024 * 1024 || (file.type && !file.type.startsWith("image/"))) {
-    photoStatus.textContent = "Escolha uma imagem de até 25 MB ou cole o texto ao lado.";
-    return;
-  }
-  setBusy(true);
-  photoStatus.textContent = "Preparando a leitura da foto…";
-  try {
-    const { readPhoto } = await import("./ocr.js");
-    const text = await readPhoto(file, (fraction) => {
-      photoStatus.textContent = `Lendo a foto… ${Math.round(fraction * 100)}%`;
-    });
-    if (!text) {
-      photoStatus.textContent = "Não encontrei texto. Tente outra foto ou cole o texto manualmente.";
-      return;
-    }
-    documentText.value = text;
-    documentChanged();
-    photoStatus.textContent = "Foto lida. Confira o texto e toque em Traduzir documento.";
-    setBusy(false);
+  if (await processPhoto(file, photoView)) {
+    documentText.scrollIntoView({ block: "nearest" });
     documentText.focus({ preventScroll: true });
-  } catch {
-    photoStatus.textContent = "Não consegui ler a foto. Tente uma imagem JPG ou PNG ou cole o texto manualmente.";
-  } finally {
-    setBusy(false);
   }
 }
 
 documentText.addEventListener("input", documentChanged);
 translate.addEventListener("click", translateDocument);
 example.addEventListener("click", () => {
-  photoStatus.textContent = "";
+  showPhotoFeedback("");
   documentText.value = exampleText();
   documentChanged();
   translateDocument();
+});
+byId("restart").addEventListener("click", () => {
+  photoStatus.textContent = "";
+  documentText.value = "";
+  documentChanged();
+  byId("input-title").scrollIntoView({ block: "start" });
+  documentText.focus({ preventScroll: true });
 });
 takePhoto.addEventListener("click", () => byId("camera").click());
 choosePhoto.addEventListener("click", () => byId("file").click());

@@ -56,15 +56,17 @@
           <input id="camera" type="file" accept="image/*" capture="environment" hidden>
           <input id="file" type="file" accept="image/*" hidden>
           <p id="photo-status" role="status" class="status"></p>
+          <progress id="ocr-progress" max="1" aria-label="Progresso da leitura da foto" hidden></progress>
         </div>
         <div class="text-panel">
           <label for="document-text">Texto do documento</label>
-          <textarea id="document-text" rows="5" placeholder="Cole o texto aqui. Se usar uma foto, o texto lido aparece neste campo." spellcheck="false"></textarea>
-          <p class="field-note">Confira e corrija a leitura antes de traduzir.</p>
+          <textarea id="document-text" rows="5" placeholder="Cole o texto aqui. Se usar uma foto, o texto lido aparece neste campo." spellcheck="false" aria-describedby="text-note input-hint"></textarea>
+          <p class="field-note" id="text-note">Confira e corrija a leitura antes de traduzir.</p>
+          <p class="status hint" id="input-hint" role="status"></p>
         </div>
       </div>
       <div class="input-actions">
-        <button type="button" class="button primary" id="translate" disabled>Traduzir documento <span aria-hidden="true">→</span></button>
+        <button type="button" class="button primary" id="translate">Traduzir documento <span aria-hidden="true">→</span></button>
         <button type="button" class="button secondary" id="example">Testar com um exemplo</button>
       </div>
       <p class="privacy"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg> A foto e o texto são processados no seu navegador, sem envio para um servidor.</p>
@@ -83,7 +85,7 @@
       </article>
       <div class="result-grid">
         <article class="card today"><p class="eyebrow"><span></span> PRÓXIMOS PASSOS</p><h3>O que fazer hoje</h3><ol id="steps"></ol></article>
-        <article class="card deadline" id="deadline-card"><p class="eyebrow"><span></span> FIQUE DE OLHO</p><h3>Prazo que você não pode perder</h3><p class="date" id="deadline-date"></p><p id="deadline-note"></p><ul id="other-deadlines" hidden></ul></article>
+        <article class="card deadline" id="deadline-card"><p class="eyebrow"><span></span> FIQUE DE OLHO</p><h3 id="deadline-title">Prazo que você não pode perder</h3><p class="date" id="deadline-date"></p><p id="deadline-note"></p><ul id="other-deadlines" hidden></ul></article>
       </div>
       <div class="result-grid extra-results">
         <article class="card info" id="fields-card"><h3>Dados encontrados</h3><dl id="fields"></dl></article>
@@ -101,19 +103,22 @@
         <p class="field-note">CPF e CNPJ identificados são ocultados. Evite incluir números de documento, dados bancários ou resultados de exames. Alterar os campos acima recria os dois textos.</p>
         <div class="result-grid message-grid">
           <article>
-            <label for="contest-text">Contestação</label>
-            <textarea id="contest-text" rows="10"></textarea>
+            <label for="contest-text">Para contestar</label>
+            <p class="field-note message-hint" id="contest-hint">Use se você discorda do documento ou acha que há um erro.</p>
+            <textarea id="contest-text" rows="10" aria-describedby="contest-hint"></textarea>
             <div class="message-actions"><button type="button" class="button secondary" id="contest-copy">Copiar</button><a class="button primary" id="contest-link" target="_blank" rel="noopener noreferrer">Abrir no WhatsApp</a></div>
             <p class="status" id="contest-status" role="status"></p>
           </article>
           <article>
-            <label for="reply-text">Resposta</label>
-            <textarea id="reply-text" rows="10"></textarea>
+            <label for="reply-text">Para tirar dúvidas</label>
+            <p class="field-note message-hint" id="reply-hint">Use para perguntar o que você precisa fazer e até quando.</p>
+            <textarea id="reply-text" rows="10" aria-describedby="reply-hint"></textarea>
             <div class="message-actions"><button type="button" class="button secondary" id="reply-copy">Copiar</button><a class="button primary" id="reply-link" target="_blank" rel="noopener noreferrer">Abrir no WhatsApp</a></div>
             <p class="status" id="reply-status" role="status"></p>
           </article>
         </div>
       </section>
+      <div class="restart"><button type="button" class="button secondary" id="restart">Traduzir outro documento</button></div>
     </section>
     <noscript><p>Ative o JavaScript para ler e traduzir seu documento no navegador.</p></noscript>
   </main>
