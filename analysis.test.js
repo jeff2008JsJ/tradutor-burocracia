@@ -168,6 +168,16 @@ Valor da penalidade: R$ 293,47`;
   assert.deepEqual(result.otherDeadlines.map(({ days }) => days), [-3]);
 });
 
+test("does not treat a JARI hearing date as a filing deadline", () => {
+  const notice = `DETRAN-SP — NOTIFICAÇÃO DE PENALIDADE
+AIT: A01-984321-7
+Sessão de julgamento da JARI: 15/05/2026
+Prazo para recurso à JARI: 28/05/2026`;
+  const result = analyze(notice, today);
+  assert.equal(result.deadline.label, "28/05/2026");
+  assert.deepEqual(result.otherDeadlines, []);
+});
+
 test("flags overdue boleto with abusive late fee (>2%) and SPC/Serasa warning", () => {
   const boleto = `BANCO ITAÚ - 341-7
 34191.79001 01043.510047 91020.150008 4 98760000019989

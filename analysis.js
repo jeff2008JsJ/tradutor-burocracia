@@ -122,7 +122,7 @@ const glossary = [
 const MEDICAL_ONLY_TERMS = new Set(["Valor de referência", "Alterado"]);
 
 const DATE = /\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})\b/g;
-const DEADLINE = /\b(prazo|data limite|vencimento|vence(?: em)?|pagar ate|defesa ate|recurso ate|responder ate|entregar ate|comparecer ate|validade|vigencia ate|retorno ate|nao receber apos|indicacao do condutor|fici|jari)\b/;
+const DEADLINE = /\b(prazo|data limite|vencimento|vence(?: em)?|pagar ate|defesa ate|recurso(?:\s+(?:a|na|para(?:\s+a)?))?\s+jari|recurso ate|responder ate|entregar ate|comparecer ate|validade|vigencia ate|retorno ate|nao receber apos|indicacao do condutor|fici ate|jari ate)\b/;
 const VENCIMENTO = /\b(vencimento|vence(?: em)?)\b/;
 const NON_DEADLINE = /\b(emissao|emitido em|data do documento|coleta|nascimento|realizacao|autuacao em|publicacao|assinatura|infracao em|data da infracao|leitura anterior|leitura atual|proxima leitura|periodo de referencia|referencia)\b/;
 const VALIDITY_START = /\bvigencia\b\s*:?\s*(?:de\b)?$/;
