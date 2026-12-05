@@ -76,6 +76,38 @@ test("includes filled AcroForm values even when the native text skips OCR", asyn
   assert.equal(analyze(text, new Date(2026, 11, 5)).deadline?.label, "18/12/2026");
 });
 
+test("pairs dates with their visually aligned headers despite PDF source order and baseline differences", async () => {
+  const item = (str, x, y, width, hasEOL = false) => ({ str, transform: [10, 0, 0, 10, x, y], width, height: 10, hasEOL });
+  const extract = async (items) => extractPdfPages({
+    numPages: 1,
+    getPage: async () => ({
+      getTextContent: async () => ({ items }),
+      getAnnotations: async () => [],
+      cleanup() {},
+    }),
+  }, () => assert.fail("Native text should skip OCR"), () => {});
+
+  const items = [
+    item("Conta de energia elétrica", 40, 720, 130, true),
+    item("Data de", 220, 674, 35),
+    item("vencimento", 258, 674, 60, true),
+    item("18/12/2026", 240, 657, 53, true),
+    item("Emissão", 40, 675, 40, true),
+    item("04/12/2026", 45, 657, 53, true),
+    item("Valor total: R$ 125,00", 40, 606, 100),
+  ];
+  const { text } = await extract(items);
+  assert.match(text, /Emissão: 04\/12\/2026\nData de vencimento: 18\/12\/2026/);
+  assert.match(text, /^Conta de energia elétrica[\s\S]*Valor total: R\$ 125,00$/);
+  const result = analyze(text, new Date(2026, 11, 5));
+  assert.equal(result.deadline?.label, "18/12/2026");
+  assert.deepEqual(result.ambiguousDeadlines, []);
+
+  const shiftedDates = items.map((part) => part.transform[5] === 657
+    ? item(part.str, part.transform[4] + 80, part.transform[5], part.width, part.hasEOL) : part);
+  assert.doesNotMatch((await extract(shiftedDates)).text, /Emissão:|vencimento:/);
+});
+
 function view(readPdf) {
   let text = "Texto anterior";
   const feedback = [];
