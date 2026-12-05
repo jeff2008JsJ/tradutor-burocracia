@@ -82,19 +82,32 @@ function generateMessages() {
 function translateDocument() {
   if (!documentText.value.trim() || busy) return;
   result = analyze(documentText.value);
-  const { doc, deadline, candidate, earlierDeadlines, fields, terms } = result;
+  const { doc, deadline, candidate, earlierDeadlines, relativeDeadlines, fields, terms } = result;
+  const isMedical = Boolean(doc.medicalSubject);
+  const [firstRelative] = relativeDeadlines;
   byId("doc-type").textContent = doc.name;
   byId("summary").textContent = doc.summary;
   renderList("steps", doc.steps);
-  byId("deadline-date").textContent = (deadline ?? candidate)?.label ?? "Não identificado";
+  byId("deadline-title").textContent = isMedical ? "Prazo ou retorno indicado" : "Prazo que você não pode perder";
+  byId("deadline-date").textContent = deadline?.label ?? firstRelative ?? candidate?.label ?? "Não identificado";
   byId("deadline-note").textContent = deadline
     ? `${remaining(deadline.days)} Confirme o prazo no documento original.`
-    : candidate
-      ? `Data no texto, não identificada como prazo. ${remaining(candidate.days)}`
-      : "Não encontrei uma data-limite clara. Confira o original ou fale com quem o enviou.";
-  renderList("other-deadlines", earlierDeadlines.map(({ label, days }) => `Prazo anterior: ${label}. ${remaining(days)}`));
+    : firstRelative
+      ? "Esse prazo está escrito como intervalo. Confirme a data com a equipe de saúde."
+      : candidate
+        ? `Data no texto, não identificada como prazo. ${remaining(candidate.days)}`
+        : "Não encontrei uma data-limite clara. Confira o original ou fale com quem o enviou.";
+  renderList("other-deadlines", [
+    ...earlierDeadlines.map(({ label, days }) => `Prazo anterior: ${label}. ${remaining(days)}`),
+    ...relativeDeadlines.slice(deadline ? 0 : 1),
+  ]);
   renderDefinitions("fields", fields);
   renderDefinitions("terms", terms);
+  byId("message-help").textContent = isMedical
+    ? "Revise a mensagem e use o contato oficial da unidade de saúde. Peça um canal seguro antes de enviar o laudo."
+    : "Personalize e revise antes de enviar ao contato oficial. Isso não substitui um recurso formal.";
+  byId("contest-label").textContent = isMedical ? "Pedido de correção" : "Contestação";
+  details.placeholder = isMedical ? "Ex.: Gostaria de confirmar o horário" : "Ex.: Não reconheço este valor";
   generateMessages();
   results.hidden = false;
   results.scrollIntoView({ block: "start" });

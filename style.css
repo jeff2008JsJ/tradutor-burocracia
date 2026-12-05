@@ -42,7 +42,7 @@ h3 { font-size: 1.16rem; letter-spacing: -.029em; line-height: 1.24; }
 .upload-panel > p:not(.status) { font-size: .82rem; margin-top: .22rem; color: var(--muted); }
 .upload-actions, .input-actions, .message-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .upload-actions { justify-content: center; margin-top: .75rem; }
-.button { display: inline-flex; align-items: center; gap: .4rem; justify-content: center; border: 1px solid transparent; border-radius: 10px; min-height: 43px; padding: .58rem .83rem; font: inherit; font-size: .85rem; font-weight: 740; text-decoration: none; cursor: pointer; }
+.button { display: inline-flex; align-items: center; gap: .4rem; justify-content: center; border: 1px solid transparent; border-radius: 10px; min-height: 44px; padding: .58rem .83rem; font: inherit; font-size: .85rem; font-weight: 740; text-decoration: none; cursor: pointer; }
 .button:disabled, a.button:not([href]) { opacity: .55; cursor: not-allowed; }
 .button.primary { background: var(--green); color: #fff; }
 .button.primary:hover:not(:disabled) { background: #123f2c; }

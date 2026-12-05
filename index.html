@@ -78,7 +78,7 @@
       <div class="card overview"><span class="type" id="doc-type"></span><p id="summary"></p></div>
       <div class="result-grid">
         <article class="card today"><p class="eyebrow"><span></span> PRÓXIMOS PASSOS</p><h3>O que fazer hoje</h3><ol id="steps"></ol></article>
-        <article class="card deadline"><p class="eyebrow"><span></span> FIQUE DE OLHO</p><h3>Prazo que você não pode perder</h3><p class="date" id="deadline-date"></p><p id="deadline-note"></p><ul id="other-deadlines" hidden></ul></article>
+        <article class="card deadline"><p class="eyebrow"><span></span> FIQUE DE OLHO</p><h3 id="deadline-title">Prazo que você não pode perder</h3><p class="date" id="deadline-date"></p><p id="deadline-note"></p><ul id="other-deadlines" hidden></ul></article>
       </div>
       <div class="result-grid extra-results">
         <article class="card info" id="fields-card"><h3>Dados encontrados</h3><dl id="fields"></dl></article>
@@ -87,7 +87,7 @@
       <section class="card messages" aria-labelledby="messages-title">
         <div class="section-heading">
           <span class="step-number" aria-hidden="true">03</span>
-          <div><h2 id="messages-title">Mensagens para WhatsApp</h2><p>Personalize e revise antes de enviar ao contato oficial. Isso não substitui um recurso formal.</p></div>
+          <div><h2 id="messages-title">Mensagens para WhatsApp</h2><p id="message-help">Personalize e revise antes de enviar ao contato oficial. Isso não substitui um recurso formal.</p></div>
         </div>
         <div class="personalize">
           <label>Seu nome (opcional)<input id="name" type="text" placeholder="Como quer se apresentar" autocomplete="name" maxlength="100"></label>
@@ -96,7 +96,7 @@
         <p class="field-note">Evite incluir CPF, dados bancários ou resultados de exames. Alterar os campos acima recria os dois textos.</p>
         <div class="result-grid message-grid">
           <article>
-            <label for="contest-text">Contestação</label>
+            <label id="contest-label" for="contest-text">Contestação</label>
             <textarea id="contest-text" rows="8"></textarea>
             <div class="message-actions"><button type="button" class="button secondary" id="contest-copy">Copiar</button><a class="button primary" id="contest-link" target="_blank" rel="noopener noreferrer">Abrir no WhatsApp</a></div>
             <p class="status" id="contest-status" role="status"></p>

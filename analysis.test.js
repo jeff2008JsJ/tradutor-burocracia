@@ -41,6 +41,52 @@ test("explains exam terms without interpreting results or adding results to What
   }
 });
 
+test("explains imaging terminology and gives health-specific next steps and a private reply", () => {
+  const result = analyze("LAUDO MÉDICO – ULTRASSONOGRAFIA ABDOMINAL\nRealização: 12/05/2026\nDiscreto aumento da ecogenicidade. Sem dilatação das vias biliares.\nConclusão: esteatose hepática leve. Correlacionar com os dados clínicos.", today);
+  assert.equal(result.doc.name, "Laudo médico");
+  assert.match(result.doc.summary, /não substitui orientação médica/);
+  assert.match(result.doc.steps[0], /laudo completo.*quem pediu o exame/);
+  assert.match(Object.fromEntries(result.terms)["Esteatose hepática"], /gordura no fígado/);
+  assert.match(Object.fromEntries(result.terms).Ecogenicidade, /reflete o som/);
+  assert.equal(result.deadline, null);
+  assert.equal(result.candidate, null);
+  const [, reply] = whatsappMessages(result, "", "");
+  assert.match(reply, /conversar com a equipe sobre o resultado.*canal seguro/);
+  assert.doesNotMatch(reply, /esteatose|ecogenicidade|12\/05\/2026/i);
+});
+
+test("keeps a return interval separate from the scheduling deadline and emission date", () => {
+  const result = analyze("PEDIDO DE RETORNO MÉDICO\nEmissão: 05/12/2026\nRetornar em 30 dias a contar da emissão.\nAgendar até\n15/01/2027 na recepção.\nProtocolo: MED-123456", new Date(2026, 11, 5));
+  assert.equal(result.doc.name, "Pedido de retorno");
+  assert.match(result.doc.steps[0], /marcar ou confirmar o retorno/);
+  assert.equal(result.deadline.label, "15/01/2027");
+  assert.equal(result.deadline.days, 41);
+  assert.deepEqual(result.earlierDeadlines, []);
+  assert.deepEqual(result.relativeDeadlines, ["Retornar em 30 dias a contar da emissão"]);
+  for (const message of whatsappMessages(result, "", "")) {
+    assert.match(message, /15\/01\/2027.*Retornar em 30 dias a contar da emissão/);
+    assert.match(message, /canal seguro/);
+    assert.doesNotMatch(message, /05\/12\/2026|MED-123456/);
+  }
+  assert.match(whatsappMessages(result, "", "")[1], /confirmar o prazo e como agendar o retorno/);
+});
+
+test("does not invent a date or count treatment durations as return deadlines", () => {
+  const result = analyze("Guia de retorno\nEmissão: 11/05/2026\nRetorno em 10 dias úteis após a consulta.\nUsar por 7 dias.", today);
+  assert.equal(result.deadline, null);
+  assert.equal(result.candidate, null);
+  assert.deepEqual(result.relativeDeadlines, ["Retorno em 10 dias úteis após a consulta"]);
+  assert.deepEqual(analyze("Contrato\nRetornar em 30 dias", today).relativeDeadlines, []);
+});
+
+test("defines hemoglobin without inferring a diagnosis from a flagged result", () => {
+  const result = analyze("Hemograma\nHemoglobina: 10,8 g/dL (referência: 12,0 a 16,0) - baixa", today);
+  assert.match(Object.fromEntries(result.terms).Hemoglobina, /leva oxigênio/);
+  assert.match(result.doc.summary, /não confirma uma doença/);
+  assert.match(result.doc.steps[0], /resultados marcados como fora da faixa/);
+  assert.doesNotMatch(whatsappMessages(result, "", "")[1], /hemoglobina|10,8|baixa/i);
+});
+
 test("recognizes common document types and falls back on unknown text", () => {
   for (const [text, type] of [
     ["Conta de água", "Conta de consumo"], ["Contrato de locação", "Contrato"],

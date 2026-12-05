@@ -14,10 +14,25 @@ const normalize = (text) => text.normalize("NFD").replace(/\p{Mark}/gu, "").toLo
 
 const documents = [
   {
+    name: "Pedido de retorno",
+    pattern: /\b(pedido de retorno|guia de retorno|retorno (?:medico|ambulatorial)|consulta de retorno)\b/,
+    medicalSubject: "um pedido de retorno",
+    summary: "O documento pede que você volte à unidade de saúde ou marque uma nova consulta. Esta explicação não substitui a orientação da equipe de saúde.",
+    steps: ["Entre em contato com a unidade de saúde pelo canal oficial para marcar ou confirmar o retorno.", "Confira se há prazo para agendar, quando deve voltar e o que precisa levar."],
+  },
+  {
+    name: "Laudo médico",
+    pattern: /\b(laudo medico|ultrassonografia|ultrassom|raio[ -]x|radiografia|tomografia|ressonancia magnetica)\b/,
+    medicalSubject: "um laudo de exame",
+    summary: "Este documento descreve o que foi visto em um exame. O laudo é avaliado junto com seus sintomas e histórico; esta explicação não substitui orientação médica.",
+    steps: ["Separe o laudo completo e, se tiver, as imagens para mostrar a quem pediu o exame.", "Confirme com a equipe de saúde como rever o resultado e tire suas dúvidas sobre a conclusão do laudo."],
+  },
+  {
     name: "Exame médico",
     pattern: /\b(hemograma|glicose|glicemia|colesterol|triglicerideos|tsh|laudo laboratorial|resultado do exame|exame laboratorial)\b/,
-    summary: "Este documento parece trazer resultados de exames. As faixas de referência ajudam na leitura, mas não dão um diagnóstico.",
-    steps: ["Guarde o laudo completo e mostre-o ao médico que pediu o exame.", "Se houver indicação de retorno ou orientação escrita no laudo, confirme com a equipe de saúde."],
+    medicalSubject: "um laudo de exame",
+    summary: "Este documento parece trazer resultados de exames. Um valor fora da faixa do laboratório não confirma uma doença. Esta explicação não substitui orientação médica.",
+    steps: ["Separe o laudo completo para mostrar ao médico que pediu o exame e anote dúvidas sobre os resultados marcados como fora da faixa.", "Se não tiver retorno marcado, pergunte à equipe de saúde quando e como rever os resultados."],
   },
   {
     name: "Multa de trânsito",
@@ -99,14 +114,21 @@ const glossary = [
   ["TSH", "Hormônio medido para ajudar a avaliar o funcionamento da tireoide."],
   ["Valor de referência", "Faixa que o laboratório usa para comparar resultados. Não é um diagnóstico."],
   ["Alterado", "Resultado marcado pelo laboratório como fora da faixa esperada. Mostre ao médico; isso sozinho não confirma doença."],
+  ["Hemoglobina", "Proteína dos glóbulos vermelhos que leva oxigênio pelo corpo."],
+  ["Ecogenicidade", "Quanto uma parte do corpo reflete o som no ultrassom. Isso muda o brilho na imagem."],
+  ["Vias biliares", "Canais por onde passa a bile, líquido que ajuda na digestão."],
+  ["Esteatose hepática", "Termo usado para descrever acúmulo de gordura no fígado."],
+  ["Correlacionar com os dados clínicos", "Avaliar o que aparece no exame junto com os sintomas e o histórico da pessoa."],
 ];
 
 const DATE = /\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})\b/g;
 const DEADLINE = /\b(prazo|data limite|vencimento|vence|pagar ate|defesa ate|responder ate|entregar ate|comparecer ate|validade|vigencia ate|retorno ate)\b/;
+const MEDICAL_DEADLINE = /\b(?:retornar|agendar(?:\s+(?:o\s+)?(?:retorno|consulta))?|agendamento)\s+ate\b/;
+const RELATIVE_RETURN = /\b(?:retorno|retornar|agendar(?:\s+(?:o\s+)?(?:retorno|consulta))?)\s+(?:em|at[eé]|dentro de)\s+[1-9]\d*\s+(?:dias?(?:\s+(?:[uú]teis|corrido[s]?))?|semanas?|m[eê]s(?:es)?)(?:\s+(?:(?:a contar|a partir)\s+d[aeo]|ap[oó]s\s+[ao])\s+(?:alta|consulta|emiss[aã]o|exame))?\b/gi;
 const NON_DEADLINE = /\b(emissao|coleta|nascimento|realizacao|autuacao em|publicacao|assinatura|infracao em)\b/;
 const dayNumber = (year, month, day) => Date.UTC(year, month - 1, day) / 86400000;
 
-function datesFrom(text, now) {
+function datesFrom(text, now, isMedical) {
   const today = dayNumber(now.getFullYear(), now.getMonth() + 1, now.getDate());
   const dates = new Map();
   const lines = text.split(/\r?\n/);
@@ -121,7 +143,7 @@ function datesFrom(text, now) {
       if (+y < 1900 || valid.getUTCMonth() + 1 !== +m || valid.getUTCDate() !== +d) continue;
       const previous = lines[index - 1]?.trim() ?? "";
       const context = normalize(prefix || (line.trimStart().startsWith(match[0]) && ![...previous.matchAll(DATE)].length ? previous : ""));
-      const explicit = DEADLINE.test(context);
+      const explicit = DEADLINE.test(context) || (isMedical && MEDICAL_DEADLINE.test(context));
       const date = { label: `${d.padStart(2, "0")}/${m.padStart(2, "0")}/${y}`, days: epoch - today, explicit, historical: !explicit && NON_DEADLINE.test(context) };
       const existing = dates.get(date.label);
       if (!existing || explicit || (existing.historical && !date.historical)) dates.set(date.label, date);
@@ -137,7 +159,9 @@ function issuerFrom(text) {
 export function analyze(text, now = new Date()) {
   const plain = normalize(text);
   const doc = documents.find(({ pattern }) => pattern.test(plain)) ?? fallback;
-  const dates = datesFrom(text, now);
+  const isMedical = Boolean(doc.medicalSubject);
+  const dates = datesFrom(text, now, isMedical);
+  const relativeDeadlines = isMedical ? [...new Set([...text.matchAll(RELATIVE_RETURN)].map(([label]) => label.replace(/\s+/g, " ")))] : [];
   const explicit = dates.filter((date) => date.explicit);
   const deadline = explicit[0] ?? null;
   const earlierDeadlines = explicit.slice(1).reverse();
@@ -157,25 +181,26 @@ export function analyze(text, now = new Date()) {
     const expression = normalized === "valor de referencia" ? "referencias?|valores? de referencia" : normalized === "alterado" ? "alterad[oa]s?" : normalized;
     return new RegExp(`\\b(?:${expression})\\b`).test(plain);
   });
-  return { doc, fields, terms, deadline, earlierDeadlines, candidate, issuer, reference, amounts };
+  return { doc, fields, terms, deadline, earlierDeadlines, relativeDeadlines, candidate, issuer, reference, amounts };
 }
 
 export function whatsappMessages(result, name, details) {
-  const { doc, issuer, reference, amounts, deadline } = result;
-  const isMedical = doc.name === "Exame médico";
+  const { doc, issuer, reference, amounts, deadline, relativeDeadlines } = result;
+  const isMedical = Boolean(doc.medicalSubject);
   const opening = name.trim() ? `Olá, meu nome é ${name.trim()}.` : "Olá!";
   const subject = [
-    `Escrevo sobre ${isMedical ? "um laudo de exame" : "um documento que recebi"}${issuer ? ` de ${issuer}` : ""}.`,
+    `Escrevo sobre ${doc.medicalSubject ?? "um documento que recebi"}${!isMedical && issuer ? ` de ${issuer}` : ""}.`,
     !isMedical && reference ? `Referência: ${reference}.` : "",
     !isMedical && amounts.length === 1 ? `Valor informado: ${amounts[0]}.` : "",
     deadline ? `Data indicada no documento: ${deadline.label}.` : "",
+    ...relativeDeadlines.map((label) => `Orientação de prazo: ${label}.`),
   ].filter(Boolean).join(" ");
   const extra = details.trim();
   const contest = isMedical
-    ? "Gostaria de solicitar a revisão de uma informação do laudo. Podem me informar o canal seguro para solicitar a correção e os próximos passos?"
+    ? "Gostaria de pedir a revisão de uma informação do documento. Podem indicar um canal seguro e explicar como solicitar a correção?"
     : "Gostaria de registrar minha contestação. Podem informar o motivo e o detalhamento, o canal oficial para revisão e o prazo para enviar os comprovantes? Peço também o número do protocolo.";
   const reply = isMedical
-    ? "Podem confirmar se preciso agendar um retorno e como devo proceder? Se for necessário compartilhar o laudo, por favor indiquem um canal seguro."
+    ? `${deadline || relativeDeadlines.length || doc.name === "Pedido de retorno" ? "Podem confirmar o prazo e como agendar o retorno?" : "Podem confirmar como posso conversar com a equipe sobre o resultado e se preciso agendar um retorno?"} Se for necessário compartilhar o documento, por favor indiquem um canal seguro.`
     : "Podem confirmar o que preciso fazer, por qual canal e em que prazo? Se for necessário enviar documentos, por favor me digam quais.";
   return [contest, reply].map((message) => [opening, subject, extra, message, "Agradeço pela ajuda."].filter(Boolean).join("\n\n"));
 }
