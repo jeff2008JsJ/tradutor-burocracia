@@ -123,3 +123,14 @@ test("detects and redacts an OCR CPF written in groups separated by spaces", () 
     assert.doesNotMatch(message, /123 456 789 09/);
   }
 });
+
+test("preserves user-provided phone numbers without exposing identifiable CPFs", () => {
+  const result = analyze("Boleto\nEmpresa: Teste (98765432100)", today);
+  const details = "Tel.: 11912345678 ou (11) 91234-5678; CPF: 12345678909 ou 123.456.789-09";
+  for (const message of whatsappMessages(result, "", details)) {
+    assert.match(message, /Teste \(\[documento oculto\]\)/);
+    assert.match(message, /11912345678 ou \(11\) 91234-5678/);
+    assert.match(message, /CPF: \[documento oculto\] ou \[documento oculto\]/);
+    assert.equal(maskTaxIds(message, { preserveBarePhone: true }), message);
+  }
+});

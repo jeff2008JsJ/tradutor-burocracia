@@ -13,6 +13,8 @@ export function exampleText(now = new Date()) {
 const normalize = (text) => text.normalize("NFD").replace(/\p{Mark}/gu, "").toLowerCase();
 const INSS_HEADER = /^(?:inss\b|instituto nacional do seguro social\b|(?:notificacao|comunicado|carta|intimacao)\b.*\b(?:inss|instituto nacional do seguro social)\b)/;
 const FORMATTED_CPF = /(?<!\d)(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{3}[ \t\u00a0]+\d{3}[ \t\u00a0]+\d{3}[ \t\u00a0]+\d{2})(?!\d)/;
+const LABELED_CPF = /(\bcpf[ \t]*:?[ \t]*)\d{11}(?!\d)/i;
+const HIDDEN_TAX_ID = "[documento oculto]";
 
 const documents = [
   {
@@ -168,7 +170,7 @@ export function analyze(text, now = new Date()) {
   const reference = text.match(/\b(?:protocolo|auto de infra[çc][ãa]o)(?:[ \t]+(?:n[úu]mero|n[.º°o]+))?[ \t]*[:#-]?[ \t]*([a-z0-9./-]*\d[a-z0-9./-]*)/i)?.[1];
   const amountMatches = text.matchAll(/([-−])?R\$[ \t]*([-−])?(\d+(?:\.\d{3})*(?:,\d{2})?)(?!\d)/g);
   const amounts = [...new Set([...amountMatches].map(([, before, after, value]) => `${before || after ? "-" : ""}R$ ${value}`))];
-  const cpf = FORMATTED_CPF.test(text) || /\bcpf[ \t]*:?[ \t]*\d{11}\b/i.test(text);
+  const cpf = FORMATTED_CPF.test(text) || LABELED_CPF.test(text);
   const cnpj = /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b|\bcnpj[ \t]*:?[ \t]*\d{14}\b/i.test(text);
   const barcode = text.match(/\b\d{5}\.\d{5}\s+\d{5}\.\d{6}\s+\d{5}\.\d{6}\s+\d\s+\d{14}\b|\b(?:\d{11}[- ]?\d\s+){3}\d{11}[- ]?\d\b|\b\d{47,48}\b/)?.[0]?.replace(/\s+/g, " ");
   const fields = [
@@ -183,28 +185,31 @@ export function analyze(text, now = new Date()) {
   return { doc, fields, terms, deadline, earlierDeadlines, candidate, issuer, reference, amounts };
 }
 
-export function maskTaxIds(text) {
-  return text
-    .replaceAll(new RegExp(FORMATTED_CPF, "g"), "[documento oculto]")
-    .replace(/(?<!\d)(?:\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{14}|\d{11})(?!\d)/g, "[documento oculto]");
+export function maskTaxIds(text, { preserveBarePhone = false } = {}) {
+  const masked = text
+    .replaceAll(new RegExp(FORMATTED_CPF, "g"), HIDDEN_TAX_ID)
+    .replace(/(?<!\d)(?:\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{14})(?!\d)/g, HIDDEN_TAX_ID);
+  return preserveBarePhone
+    ? masked.replaceAll(new RegExp(LABELED_CPF, "gi"), `$1${HIDDEN_TAX_ID}`)
+    : masked.replace(/(?<!\d)\d{11}(?!\d)/g, HIDDEN_TAX_ID);
 }
 
 export function whatsappMessages(result, name, details) {
   const { doc, issuer, reference, amounts, deadline } = result;
   const isMedical = doc.name === "Exame médico";
-  const opening = name.trim() ? `Olá, meu nome é ${name.trim()}.` : "Olá!";
-  const subject = [
+  const opening = name.trim() ? `Olá, meu nome é ${maskTaxIds(name.trim())}.` : "Olá!";
+  const subject = maskTaxIds([
     `Escrevo sobre ${isMedical ? "um laudo de exame" : "um documento que recebi"}${issuer ? ` de ${issuer}` : ""}.`,
     !isMedical && reference ? `Referência: ${reference}.` : "",
     !isMedical && amounts.length === 1 ? `Valor informado: ${amounts[0]}.` : "",
     deadline ? `Data indicada no documento: ${deadline.label}.` : "",
-  ].filter(Boolean).join(" ");
-  const extra = details.trim();
+  ].filter(Boolean).join(" "));
+  const extra = maskTaxIds(details.trim(), { preserveBarePhone: true });
   const contest = isMedical
     ? "Gostaria de solicitar a revisão de uma informação do laudo. Podem me informar o canal seguro para solicitar a correção e os próximos passos?"
     : "Gostaria de registrar minha contestação. Podem informar o motivo e o detalhamento, o canal oficial para revisão e o prazo para enviar os comprovantes? Peço também o número do protocolo.";
   const reply = isMedical
     ? "Podem confirmar se preciso agendar um retorno e como devo proceder? Se for necessário compartilhar o laudo, por favor indiquem um canal seguro."
     : "Podem confirmar o que preciso fazer, por qual canal e em que prazo? Se for necessário enviar documentos, por favor me digam quais.";
-  return [contest, reply].map((message) => maskTaxIds([opening, subject, extra, message, "Agradeço pela ajuda."].filter(Boolean).join("\n\n")));
+  return [contest, reply].map((message) => [opening, subject, extra, message, "Agradeço pela ajuda."].filter(Boolean).join("\n\n"));
 }
