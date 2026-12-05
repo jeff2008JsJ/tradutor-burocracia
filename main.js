@@ -64,7 +64,7 @@ function remaining(days) {
 }
 
 function updateMessage({ text, link, status, copy }) {
-  const value = maskTaxIds(text.value.trim());
+  const value = maskTaxIds(text.value.trim(), { preserveBarePhone: true });
   if (value) link.href = `https://wa.me/?text=${encodeURIComponent(value)}`;
   else link.removeAttribute("href");
   copy.disabled = !value;
@@ -166,7 +166,7 @@ details.addEventListener("input", generateMessages);
 for (const message of messages) {
   message.text.addEventListener("input", () => updateMessage(message));
   message.copy.addEventListener("click", async () => {
-    message.text.value = maskTaxIds(message.text.value);
+    message.text.value = maskTaxIds(message.text.value, { preserveBarePhone: true });
     try {
       await navigator.clipboard.writeText(message.text.value);
       message.status.textContent = "Mensagem copiada!";

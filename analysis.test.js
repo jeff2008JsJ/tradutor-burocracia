@@ -146,11 +146,28 @@ test("ranks document titles and strong context above generic fields", () => {
   ]) assert.equal(analyze(text, today).doc.name, type);
 });
 
+test("classifies a card bill as cobrança rather than a notice from a bank", () => {
+  for (const title of ["FATURA DO CARTÃO DE CRÉDITO", "FATURA"]) {
+    assert.equal(analyze(`${title}\nInstituição financeira: Banco Teste`, today).doc.name, "Boleto ou cobrança");
+  }
+  assert.equal(analyze("Comunicado de segurança\nInstituição financeira: Banco Teste", today).doc.name, "Carta ou notificação");
+});
+
 test("preserves negative currency amounts in extracted fields and messages", () => {
   const result = analyze("Boleto\nAjuste: -R$ 50,00\nTotal: R$ 50,00\nCrédito: R$ −1.234,56", today);
   assert.deepEqual(result.amounts, ["-R$ 50,00", "R$ 50,00", "-R$ 1.234,56"]);
   const credit = analyze("Boleto\nAjuste: -R$ 50,00", today);
   assert.match(whatsappMessages(credit, "", "")[0], /Valor informado: -R\$ 50,00/);
+});
+
+test("treats a spaced dash before R$ as a list marker, not a minus sign", () => {
+  const result = analyze("Boleto\n- R$ 150,00\n-R$ 25,00\nR$ -12,75", today);
+  assert.deepEqual(result.amounts, ["R$ 150,00", "-R$ 25,00", "-R$ 12,75"]);
+});
+
+test("recognizes monetary amounts after a nonbreaking space or OCR line break", () => {
+  const result = analyze("Boleto\nR$\u00a050,00\nR$\n60,00\nR$\u00a0-25,10", today);
+  assert.deepEqual(result.amounts, ["R$ 50,00", "R$ 60,00", "-R$ 25,10"]);
 });
 
 test("identifies the INSS from the header without mistaking the beneficiary for the issuer", () => {
@@ -187,4 +204,24 @@ test("redacts tax IDs embedded in every source of a WhatsApp draft", () => {
     assert.doesNotMatch(message, /123\.456|123456789|23\.456/);
   }
   assert.equal(maskTaxIds("CPF 12345678901; código 012345678901234"), "CPF [documento oculto]; código 012345678901234");
+});
+
+test("detects and redacts an OCR CPF written in groups separated by spaces", () => {
+  const result = analyze("Boleto\nEmpresa: Teste (CPF 123 456 789 09)", today);
+  assert.equal(Object.fromEntries(result.fields).CPF, "***.***.***-**");
+  for (const message of whatsappMessages(result, "", "")) {
+    assert.match(message, /CPF \[documento oculto\]/);
+    assert.doesNotMatch(message, /123 456 789 09/);
+  }
+});
+
+test("preserves user-provided phone numbers without exposing identifiable CPFs", () => {
+  const result = analyze("Boleto\nEmpresa: Teste (98765432100)", today);
+  const details = "Tel.: 11912345678 ou (11) 91234-5678; CPF: 12345678909 ou 123.456.789-09";
+  for (const message of whatsappMessages(result, "", details)) {
+    assert.match(message, /Teste \(\[documento oculto\]\)/);
+    assert.match(message, /11912345678 ou \(11\) 91234-5678/);
+    assert.match(message, /CPF: \[documento oculto\] ou \[documento oculto\]/);
+    assert.equal(maskTaxIds(message, { preserveBarePhone: true }), message);
+  }
 });

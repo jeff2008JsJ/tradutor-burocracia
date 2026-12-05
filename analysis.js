@@ -12,6 +12,9 @@ export function exampleText(now = new Date()) {
 
 const normalize = (text) => text.normalize("NFD").replace(/\p{Mark}/gu, "").toLowerCase();
 const INSS_HEADER = /^(?:inss\b|instituto nacional do seguro social\b|(?:notificacao|comunicado|carta|intimacao)\b.*\b(?:inss|instituto nacional do seguro social)\b)/;
+const FORMATTED_CPF = /(?<!\d)(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{3}[ \t\u00a0]+\d{3}[ \t\u00a0]+\d{3}[ \t\u00a0]+\d{2})(?!\d)/;
+const LABELED_CPF = /(\bcpf[ \t]*:?[ \t]*)\d{11}(?!\d)/i;
+const HIDDEN_TAX_ID = "[documento oculto]";
 
 const documents = [
   {
@@ -57,7 +60,7 @@ const documents = [
   },
   {
     name: "Boleto ou cobrança",
-    pattern: /\b(boleto|linha digitavel|cobranca|inadimplencia|negativacao)\b/,
+    pattern: /\b(boleto|linha digitavel|cobranca|inadimplencia|negativacao|fatura\s+(?:(?:de|do)\s+)?cartao)\b/,
     weakPattern: /\b(fatura|beneficiario)\b/,
     summary: "Este documento parece pedir um pagamento. Não use o código ou link antes de confirmar de onde veio a cobrança.",
     steps: ["Abra o canal oficial da empresa por conta própria e confirme o beneficiário e o valor.", "Se não reconhecer a cobrança, peça o detalhamento e guarde o protocolo antes de pagar."],
@@ -65,7 +68,8 @@ const documents = [
   {
     name: "Carta ou notificação",
     titlePattern: INSS_HEADER,
-    pattern: /\b(notificacao|comunicado|intimacao|exigencia|inss|instituto nacional do seguro social|previdencia|beneficio|instituicao financeira)\b/,
+    pattern: /\b(notificacao|comunicado|intimacao|exigencia|inss|instituto nacional do seguro social|previdencia|beneficio)\b/,
+    weakPattern: /\binstituicao financeira\b/,
     summary: "Este documento parece comunicar uma decisão ou solicitar uma resposta. Ele não significa necessariamente que você precisa pagar algo.",
     steps: ["Confirme o remetente pelo site ou telefone oficial, sem usar links do documento se houver dúvida.", "Confira se estão pedindo documentos ou uma resposta e guarde o comprovante de envio."],
   },
@@ -207,9 +211,9 @@ export function analyze(text, now = new Date()) {
   const candidate = dates.find((date) => !date.historical) ?? null;
   const issuer = issuerFrom(text, doc);
   const reference = text.match(/\b(?:protocolo|auto de infra[çc][ãa]o)(?:[ \t]+(?:n[úu]mero|n[.º°o]+))?[ \t]*[:#-]?[ \t]*([a-z0-9./-]*\d[a-z0-9./-]*)/i)?.[1];
-  const amountMatches = text.matchAll(/(?:([-−])[ \t]*)?R\$[ \t]*([-−])?[ \t]*(\d+(?:\.\d{3})*(?:,\d{2})?)(?!\d)/g);
+  const amountMatches = text.matchAll(/([-−])?R\$\s*([-−])?(\d+(?:\.\d{3})*(?:,\d{2})?)(?!\d)/g);
   const amounts = [...new Set([...amountMatches].map(([, before, after, value]) => `${before || after ? "-" : ""}R$ ${value}`))];
-  const cpf = /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\bcpf[ \t]*:?[ \t]*\d{11}\b/i.test(text);
+  const cpf = FORMATTED_CPF.test(text) || LABELED_CPF.test(text);
   const cnpj = /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b|\bcnpj[ \t]*:?[ \t]*\d{14}\b/i.test(text);
   const barcode = text.match(/\b\d{5}\.\d{5}\s+\d{5}\.\d{6}\s+\d{5}\.\d{6}\s+\d\s+\d{14}\b|\b(?:\d{11}[- ]?\d\s+){3}\d{11}[- ]?\d\b|\b\d{47,48}\b/)?.[0]?.replace(/\s+/g, " ");
   const fields = [
@@ -224,8 +228,13 @@ export function analyze(text, now = new Date()) {
   return { doc, fields, terms, deadline, earlierDeadlines, relativeDeadlines, candidate, issuer, reference, amounts };
 }
 
-export function maskTaxIds(text) {
-  return text.replace(/(?<!\d)(?:\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{3}\.\d{3}\.\d{3}-\d{2}|\d{14}|\d{11})(?!\d)/g, "[documento oculto]");
+export function maskTaxIds(text, { preserveBarePhone = false } = {}) {
+  const masked = text
+    .replaceAll(new RegExp(FORMATTED_CPF, "g"), HIDDEN_TAX_ID)
+    .replace(/(?<!\d)(?:\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{14})(?!\d)/g, HIDDEN_TAX_ID);
+  return preserveBarePhone
+    ? masked.replaceAll(new RegExp(LABELED_CPF, "gi"), `$1${HIDDEN_TAX_ID}`)
+    : masked.replace(/(?<!\d)\d{11}(?!\d)/g, HIDDEN_TAX_ID);
 }
 
 export function formatDeadline({ purpose, label }) {
@@ -235,21 +244,21 @@ export function formatDeadline({ purpose, label }) {
 export function whatsappMessages(result, name, details) {
   const { doc, issuer, reference, amounts, deadline, earlierDeadlines, relativeDeadlines } = result;
   const isMedical = Boolean(doc.medicalSubject);
-  const opening = name.trim() ? `Olá, meu nome é ${name.trim()}.` : "Olá!";
+  const opening = name.trim() ? `Olá, meu nome é ${maskTaxIds(name.trim())}.` : "Olá!";
   const dates = deadline ? [deadline, ...(isMedical ? earlierDeadlines : [])] : [];
-  const subject = [
+  const subject = maskTaxIds([
     `Escrevo sobre ${doc.medicalSubject ?? "um documento que recebi"}${!isMedical && issuer ? ` de ${issuer}` : ""}.`,
     !isMedical && reference ? `Referência: ${reference}.` : "",
     !isMedical && amounts.length === 1 ? `Valor informado: ${amounts[0]}.` : "",
     ...dates.map((date) => date.purpose ? `${formatDeadline(date)}.` : `Data indicada no documento: ${date.label}.`),
     ...relativeDeadlines.map((label) => `Orientação de prazo: ${label}.`),
-  ].filter(Boolean).join(" ");
-  const extra = details.trim();
+  ].filter(Boolean).join(" "));
+  const extra = maskTaxIds(details.trim(), { preserveBarePhone: true });
   const contest = isMedical
     ? "Gostaria de pedir a revisão de uma informação do documento. Podem indicar um canal seguro e explicar como solicitar a correção?"
     : "Gostaria de registrar minha contestação. Podem informar o motivo e o detalhamento, o canal oficial para revisão e o prazo para enviar os comprovantes? Peço também o número do protocolo.";
   const reply = isMedical
     ? `${deadline || relativeDeadlines.length || doc.name === "Pedido de retorno" ? "Podem confirmar o prazo e como agendar o retorno?" : "Podem confirmar como posso conversar com a equipe sobre o resultado e se preciso agendar um retorno?"} Se for necessário compartilhar o documento, por favor indiquem um canal seguro.`
     : "Podem confirmar o que preciso fazer, por qual canal e em que prazo? Se for necessário enviar documentos, por favor me digam quais.";
-  return [contest, reply].map((message) => maskTaxIds([opening, subject, extra, message, "Agradeço pela ajuda."].filter(Boolean).join("\n\n")));
+  return [contest, reply].map((message) => [opening, subject, extra, message, "Agradeço pela ajuda."].filter(Boolean).join("\n\n"));
 }
