@@ -30,6 +30,31 @@ test("does not call a collection date or an unlabeled date a deadline", () => {
   assert.equal(analyze("Hemograma\nColeta: 14/05/2026", today).candidate, null);
 });
 
+test("reads a written cancellation deadline without promoting an unrelated date", () => {
+  const result = analyze("Cancelar até 18 de maio de 2026. Anotação do balcão: 22/05/2026\nPrazo: 31 de junho de 2026", today);
+  assert.equal(result.deadline.label, "18/05/2026");
+  assert.equal(result.deadline.days, 6);
+  assert.deepEqual(result.earlierDeadlines, []);
+  assert.match(whatsappMessages(result, "", "")[1], /Data indicada no documento: 18\/05\/2026/);
+  assert.equal(analyze("Cancelar até 8 de MARÇO de 2026", today).deadline.label, "08/03/2026");
+});
+
+test("highlights relative notice periods without turning an anchor into a deadline", () => {
+  const result = analyze("Contrato de academia: fidelidade de 12 meses. Aviso prévio de 30 dias antes da próxima cobrança.\nPrazo de 7 dias úteis a partir de 14/05/2026", today);
+  assert.equal(result.deadline, null);
+  assert.deepEqual(result.relativeDeadlines, ["Aviso prévio de 30 dias antes da próxima cobrança", "Prazo de 7 dias úteis a partir de 14/05/2026"]);
+  assert.doesNotMatch(whatsappMessages(result, "", "")[1], /Data indicada no documento/);
+});
+
+test("finds conflicting relative deadlines at the end of long pasted text without duplicating repeated clauses", () => {
+  const first = "Prazo de 15 dias após recebimento";
+  const second = "Prazo de 30 dias após recebimento";
+  const text = `Aditivo\n${"Trecho digitalizado — anexo indisponível.\n".repeat(1500)}${first}\n${second}\n${first}`;
+  const result = analyze(text, today);
+  assert.equal(result.deadline, null);
+  assert.deepEqual(result.relativeDeadlines, [first, second]);
+});
+
 test("explains exam terms without interpreting results or adding results to WhatsApp", () => {
   const result = analyze("Hemograma\nGlicose: 232 mg/dL\nColesterol LDL/HDL\nTSH\nReferência: 100 mg/dL\nAlterada", today);
   assert.equal(result.doc.name, "Exame médico");

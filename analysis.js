@@ -101,9 +101,12 @@ const glossary = [
   ["Alterado", "Resultado marcado pelo laboratório como fora da faixa esperada. Mostre ao médico; isso sozinho não confirma doença."],
 ];
 
-const DATE = /\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})\b/g;
-const DEADLINE = /\b(prazo|data limite|vencimento|vence|pagar ate|defesa ate|responder ate|entregar ate|comparecer ate|validade|vigencia ate|retorno ate)\b/;
+const MONTHS = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const DATE = /\b(\d{1,2})(?:[/.\-](\d{1,2})[/.\-]|\s+de\s+(janeiro|fevereiro|mar[cç]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\s+de\s+)(\d{4})\b/gi;
+const CLAUSE_BOUNDARY = /[;!?]|\.(?=\s|$)/;
+const DEADLINE = /\b(prazo|data limite|vencimento|vence|pagar ate|defesa ate|responder ate|entregar ate|comparecer ate|cancelar ate|cancelamento ate|validade|vigencia ate|retorno ate)\b/;
 const NON_DEADLINE = /\b(emissao|coleta|nascimento|realizacao|autuacao em|publicacao|assinatura|infracao em)\b/;
+const RELATIVE_DEADLINE = /\b(?:prazo\s+de|aviso\s+pr[ée]vio\s+de|anteced[êe]ncia\s+de|em\s+at[ée])\s+(?:(?:no\s+m[ií]nimo|at[ée])\s+)?\d+\s+(?:horas?|dias?|semanas?|m[eê]s(?:es)?)\b/gi;
 const dayNumber = (year, month, day) => Date.UTC(year, month - 1, day) / 86400000;
 
 function datesFrom(text, now) {
@@ -113,21 +116,38 @@ function datesFrom(text, now) {
   for (const [index, line] of lines.entries()) {
     let lastEnd = 0;
     for (const match of line.matchAll(DATE)) {
-      const [, d, m, y] = match;
+      const [, d, numericMonth, writtenMonth, y] = match;
+      const m = numericMonth ? +numericMonth : MONTHS.indexOf(normalize(writtenMonth)) + 1;
       const epoch = dayNumber(+y, +m, +d);
       const valid = new Date(epoch * 86400000);
       const prefix = line.slice(lastEnd, match.index).trim();
       lastEnd = match.index + match[0].length;
-      if (+y < 1900 || valid.getUTCMonth() + 1 !== +m || valid.getUTCDate() !== +d) continue;
+      if (+y < 1900 || valid.getUTCMonth() + 1 !== m || valid.getUTCDate() !== +d) continue;
       const previous = lines[index - 1]?.trim() ?? "";
-      const context = normalize(prefix || (line.trimStart().startsWith(match[0]) && ![...previous.matchAll(DATE)].length ? previous : ""));
-      const explicit = DEADLINE.test(context);
-      const date = { label: `${d.padStart(2, "0")}/${m.padStart(2, "0")}/${y}`, days: epoch - today, explicit, historical: !explicit && NON_DEADLINE.test(context) };
+      const context = (prefix || (line.trimStart().startsWith(match[0]) && ![...previous.matchAll(DATE)].length ? previous : "")).split(CLAUSE_BOUNDARY).at(-1);
+      const lastRelative = [...context.matchAll(RELATIVE_DEADLINE)].at(-1);
+      const afterRelative = lastRelative ? context.slice(lastRelative.index + lastRelative[0].length) : context;
+      const explicit = DEADLINE.test(normalize(afterRelative));
+      const date = { label: `${d.padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`, days: epoch - today, explicit, historical: !explicit && NON_DEADLINE.test(normalize(context)) };
       const existing = dates.get(date.label);
       if (!existing || explicit || (existing.historical && !date.historical)) dates.set(date.label, date);
     }
   }
   return [...dates.values()].sort((a, b) => b.days - a.days);
+}
+
+function relativeDeadlinesFrom(text) {
+  const excerpts = new Map();
+  for (const part of text.split(/[\r\n]+/).flatMap((line) => line.split(CLAUSE_BOUNDARY))) {
+    const clause = part.trim().replace(/\s+/g, " ");
+    for (const match of clause.matchAll(RELATIVE_DEADLINE)) {
+      const start = Math.max(0, match.index - 60);
+      const end = match.index + match[0].length + 100;
+      const excerpt = `${start ? "…" : ""}${clause.slice(start, end)}${end < clause.length ? "…" : ""}`;
+      excerpts.set(normalize(excerpt), excerpt);
+    }
+  }
+  return [...excerpts.values()];
 }
 
 function issuerFrom(text) {
@@ -157,7 +177,7 @@ export function analyze(text, now = new Date()) {
     const expression = normalized === "valor de referencia" ? "referencias?|valores? de referencia" : normalized === "alterado" ? "alterad[oa]s?" : normalized;
     return new RegExp(`\\b(?:${expression})\\b`).test(plain);
   });
-  return { doc, fields, terms, deadline, earlierDeadlines, candidate, issuer, reference, amounts };
+  return { doc, fields, terms, deadline, earlierDeadlines, candidate, relativeDeadlines: relativeDeadlinesFrom(text), issuer, reference, amounts };
 }
 
 export function whatsappMessages(result, name, details) {
