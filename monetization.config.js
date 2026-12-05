@@ -4,7 +4,7 @@ export const monetization = {
   checkoutUrl: "",
   pixKey: "ee902b6e-ed6c-4b3e-aeef-5154e8e2508d",
   pixName: "",
-  contactWhatsApp: "",
+  contactWhatsApp: "5511996983185",
   unlockCodeHashes: [
     "52f2d3333c4eaf053b9adb0e2295abfa48b9a3d9cbfd99b6e2277ad396f6d798",
     "2a9a27de6ec3ac98a73cd8eb78c4ea593ab0675f9838e9925a9d71387ca498b6",

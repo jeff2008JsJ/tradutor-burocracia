@@ -10,6 +10,12 @@ export function canTranslate({ remaining, unlocked, example }) {
   return unlocked || example || remaining > 0;
 }
 
+export function receiptWhatsAppUrl(phone) {
+  const number = phone.replace(/\D/g, "");
+  const message = "Olá! Fiz o Pix do Descomplica, segue o comprovante.";
+  return number ? `https://wa.me/${number}?text=${encodeURIComponent(message)}` : "";
+}
+
 export async function matchesUnlockCode(code, hashes) {
   const trimmed = code.trim();
   if (!trimmed || !hashes.length) return false;
