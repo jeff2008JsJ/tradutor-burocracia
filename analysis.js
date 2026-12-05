@@ -12,7 +12,8 @@ export function exampleText(now = new Date()) {
 
 const normalize = (text) => text.normalize("NFD").replace(/\p{Mark}/gu, "").toLowerCase();
 const INSS_HEADER = /^(?:inss\b|instituto nacional do seguro social\b|(?:notificacao|comunicado|carta|intimacao)\b.*\b(?:inss|instituto nacional do seguro social)\b)/;
-const FORMATTED_CPF = /(?<!\d)(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{3}[ \t\u00a0]+\d{3}[ \t\u00a0]+\d{3}[ \t\u00a0]+\d{2})(?!\d)/;
+const FORMATTED_CPF = /(?<!\d)(?:\d{3}\s*\.\s*\d{3}\s*\.\s*\d{3}\s*-\s*\d{2}|\d{3}[ \t\u00a0]+\d{3}[ \t\u00a0]+\d{3}[ \t\u00a0]+\d{2})(?!\d)/;
+const FORMATTED_CNPJ = /(?<!\d)\d{2}\s*\.\s*\d{3}\s*\.\s*\d{3}\s*\/\s*\d{4}\s*-\s*\d{2}(?!\d)/;
 const CPF_INLINE_SPACE = String.raw`[^\S\r\n\u2028\u2029]*`;
 const CPF_WRAPPED_LINE = String.raw`(?:\r\n|[\r\n\u2028\u2029])${CPF_INLINE_SPACE}`;
 const CPF_GAP = `${CPF_INLINE_SPACE}(?:(?::${CPF_INLINE_SPACE})?(?:${CPF_WRAPPED_LINE})?|${CPF_WRAPPED_LINE}:${CPF_INLINE_SPACE})`;
@@ -412,7 +413,7 @@ export function analyze(text, now = new Date()) {
   const amounts = [...new Set([...amountMatches].map(([, before, after, value]) => `${before || after ? "-" : ""}R$ ${value}`))];
   const primaryAmount = primaryAmountFrom(text, amounts);
   const cpf = FORMATTED_CPF.test(text) || LABELED_CPF.test(text);
-  const cnpj = /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b|\bcnpj[ \t]*:?[ \t]*\d{14}\b/i.test(text);
+  const cnpj = FORMATTED_CNPJ.test(text) || /\bcnpj[ \t]*:?[ \t]*\d{14}\b/i.test(text);
   const barcode = text.match(/\b\d{5}\.\d{5}\s+\d{5}\.\d{6}\s+\d{5}\.\d{6}\s+\d\s+\d{14}\b|\b(?:\d{11}[- ]?\d\s+){3}\d{11}[- ]?\d\b|\b\d{47,48}\b/)?.[0]?.replace(/\s+/g, " ");
   const fields = [
     ["Emissor", issuer], ["Protocolo, auto ou referência", reference],
@@ -460,7 +461,8 @@ export function analyze(text, now = new Date()) {
 export function maskTaxIds(text, { preserveBarePhone = false } = {}) {
   const masked = text
     .replaceAll(new RegExp(FORMATTED_CPF, "g"), HIDDEN_TAX_ID)
-    .replace(/(?<!\d)(?:\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{14})(?!\d)/g, HIDDEN_TAX_ID);
+    .replaceAll(new RegExp(FORMATTED_CNPJ, "g"), HIDDEN_TAX_ID)
+    .replace(/(?<!\d)\d{14}(?!\d)/g, HIDDEN_TAX_ID);
   return preserveBarePhone
     ? masked.replaceAll(new RegExp(LABELED_CPF, "gi"), `$1${HIDDEN_TAX_ID}`)
     : masked.replace(/(?<!\d)\d{11}(?!\d)/g, HIDDEN_TAX_ID);

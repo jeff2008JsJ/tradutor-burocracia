@@ -615,6 +615,19 @@ test("detects and redacts an OCR CPF written in groups separated by spaces", () 
   }
 });
 
+test("detects and redacts tax IDs with OCR whitespace around separators", () => {
+  for (const text of ["123.456.789 - 09", "123. 456.789-09", "123 .\n456 . 789 - 09"]) {
+    assert.equal(maskTaxIds(text, { preserveBarePhone: true }), "[documento oculto]");
+    assert.equal(Object.fromEntries(analyze(text, today).fields).CPF, "***.***.***-**");
+  }
+  for (const text of ["12.345.678/0001 - 90", "12 . 345 . 678 /\n0001 - 90"]) {
+    assert.equal(maskTaxIds(text), "[documento oculto]");
+    assert.equal(Object.fromEntries(analyze(text, today).fields).CNPJ, "**.***.***/****-**");
+  }
+  const ordinaryNumbers = "R$ 123.456.789,09; 12 / 03 / 2026; 123.456 - 09; 1234. 456.789-09";
+  assert.equal(maskTaxIds(ordinaryNumbers), ordinaryNumbers);
+});
+
 test("preserves user-provided phone numbers without exposing identifiable CPFs", () => {
   const result = analyze("Boleto\nEmpresa: Teste (98765432100)", today);
   const details = "Tel.: 11912345678 ou (11) 91234-5678; CPF: 12345678909 ou 123.456.789-09";
