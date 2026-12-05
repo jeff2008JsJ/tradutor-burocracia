@@ -129,17 +129,20 @@ const glossary = [
 const DATE = /\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})\b/g;
 const DEADLINE = /\b(prazo|data limite|vencimento|vence|pagar ate|defesa ate|responder ate|entregar ate|comparecer ate|validade|vigencia ate|retorno ate)\b/;
 const MEDICAL_DEADLINE = /\b(?:retornar|agendar(?:\s+(?:o\s+)?(?:retorno|consulta))?|agendamento)\s+ate\b/;
-const RELATIVE_RETURN = /\b(?:retorno|retornar|agendar(?:\s+(?:o\s+)?(?:retorno|consulta))?)\s+(?:em|at[eé]|dentro de)\s+[1-9]\d*\s+(?:dias?(?:\s+(?:[uú]teis|corrido[s]?))?|semanas?|m[eê]s(?:es)?)(?:\s+(?:(?:a contar|a partir)\s+d[aeo]|ap[oó]s\s+[ao])\s+(?:alta|consulta|emiss[aã]o|exame))?\b/gi;
+const RELATIVE_RETURN = new RegExp(String.raw`\b(?:retorno|retornar|agendar(?:\s+(?:o\s+)?(?:retorno|consulta))?)\s+(?:em|at[eé]|dentro de)\s+[1-9]\d*\s+(?:dias?(?:\s+(?:[uú]teis|corrido[s]?))?|semanas?|m[eê]s(?:es)?)\b(?:\s+(?:(?:a contar|a partir)\s+d[aeo]|ap[oó]s\s+[ao])\s+(?:alta|consulta|emiss[aã]o|exame)\b(?:\s*\(\s*${DATE.source}\s*\)|\s+em\s+${DATE.source})?)?`, "gi");
 const NON_DEADLINE = /\b(emissao|coleta|nascimento|realizacao|autuacao em|publicacao|assinatura|infracao em)\b/;
 const VALIDITY_START = /\bvigencia\b\s*:?\s*(?:de\b)?$/;
 const RANGE_SEPARATOR = /^\s*(?:a|ate|[-–—])\s*$/;
 const dayNumber = (year, month, day) => Date.UTC(year, month - 1, day) / 86400000;
 
-function datesFrom(text, now, isMedical) {
+function datesFrom(text, now, isMedical, referenceDates) {
   const today = dayNumber(now.getFullYear(), now.getMonth() + 1, now.getDate());
   const dates = new Map();
-  const lines = text.split(/\r?\n/);
+  const lines = text.split("\n");
+  let offset = 0;
   for (const [index, line] of lines.entries()) {
+    const lineOffset = offset;
+    offset += line.length + 1;
     const matches = [...line.matchAll(DATE)];
     let lastEnd = 0;
     let validityEnd;
@@ -149,6 +152,7 @@ function datesFrom(text, now, isMedical) {
       const valid = new Date(epoch * 86400000);
       const prefix = line.slice(lastEnd, match.index).trim();
       lastEnd = match.index + match[0].length;
+      if (referenceDates.has(lineOffset + match.index)) continue;
       const previous = lines[index - 1]?.trim() ?? "";
       const context = normalize(prefix || (line.trimStart().startsWith(match[0]) && ![...previous.matchAll(DATE)].length ? previous : ""));
       const next = matches[position + 1];
@@ -181,8 +185,11 @@ export function analyze(text, now = new Date()) {
     ?? documents.find(({ weakPattern }) => weakPattern?.test(plain))
     ?? fallback;
   const isMedical = Boolean(doc.medicalSubject);
-  const dates = datesFrom(text, now, isMedical);
-  const relativeDeadlines = isMedical ? [...new Set([...text.matchAll(RELATIVE_RETURN)].map(([label]) => label.replace(/\s+/g, " ")))] : [];
+  const relativeMatches = isMedical ? [...text.matchAll(RELATIVE_RETURN)] : [];
+  const relativeDeadlines = [...new Set(relativeMatches.map(([label]) => label.replace(/\s+/g, " ")))];
+  const referenceDates = new Set(relativeMatches.flatMap((instruction) =>
+    [...instruction[0].matchAll(DATE)].map((date) => instruction.index + date.index)));
+  const dates = datesFrom(text, now, isMedical, referenceDates);
   const explicit = dates.filter((date) => date.explicit);
   const deadline = explicit[0] ?? null;
   const earlierDeadlines = explicit.slice(1).reverse();

@@ -87,6 +87,19 @@ test("does not invent a date or count treatment durations as return deadlines", 
   assert.deepEqual(analyze("Contrato\nRetornar em 30 dias", today).relativeDeadlines, []);
 });
 
+test("keeps the discharge date as a reference inside the scheduling interval", () => {
+  const instruction = "Agendar até 30 dias após a alta (12/05/2026)";
+  const result = analyze(`Guia de retorno\r\n${instruction}`, today);
+  assert.equal(result.deadline, null);
+  assert.equal(result.candidate, null);
+  assert.deepEqual(result.relativeDeadlines, [instruction]);
+  const [, reply] = whatsappMessages(result, "", "");
+  assert.ok(reply.includes(`Orientação de prazo: ${instruction}.`));
+  assert.doesNotMatch(reply, /Data indicada no documento:/);
+  const withDeadline = analyze(`Guia de retorno\n${instruction}. Agendar até 22/05/2026`, today);
+  assert.equal(withDeadline.deadline.label, "22/05/2026");
+});
+
 test("defines hemoglobin without inferring a diagnosis from a flagged result", () => {
   const result = analyze("Hemograma\nHemoglobina: 10,8 g/dL (referência: 12,0 a 16,0) - baixa", today);
   assert.match(Object.fromEntries(result.terms).Hemoglobina, /leva oxigênio/);
