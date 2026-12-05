@@ -144,7 +144,9 @@ const glossary = [
 
 const MEDICAL_ONLY_TERMS = new Set(["Valor de referência", "Alterado"]);
 
-const DATE = /\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})\b/g;
+const MONTHS = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const DATE = /\b(\d{1,2})(?:[/.\-](\d{1,2})[/.\-]|\s+de\s+(janeiro|fevereiro|mar[cç]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\s+de\s+)(\d{4})\b/gi;
+const CLAUSE_BOUNDARY = /[;!?]|\.(?=\s|$)/;
 const SCHEDULE_ACTION = String.raw`(?:agendar(?:\s+(?:[ao]\s+)?(?:retorno|consulta))?|agendamento)`;
 const RETURN_ACTION = String.raw`(?:retorno|retornar)`;
 const DATE_QUALIFIER = String.raw`(?:\s+(?:(?:o\s+)?dia|(?:a\s+)?data\s+de))?[\s:]*`;
@@ -156,53 +158,137 @@ const MEDICAL_DATE_ACTIONS = [
   ["Retorno em", /\b(?:retorno|retornar)(?:\s+em[\s:]*|\s*:\s*)$/],
 ];
 const HISTORICAL_RETURN = /\b(?:(?:ultimo|anterior)\s+retorno|retorno(?:\s+(?:medico|ambulatorial))?\s+(?:ultimo|anterior))(?:\s+em)?[\s:]*$/;
-const RELATIVE_RETURN = new RegExp(String.raw`\b(?<negated>${NEGATION})?(?:${RETURN_ACTION}|${SCHEDULE_ACTION})\s+(?:em|at[eé]|dentro de)\s+[1-9]\d*\s+(?:dias?(?:\s+(?:[uú]til|[uú]teis|corrido[s]?))?|semanas?|m[eê]s(?:es)?)\b(?:\s+(?:(?:a contar|a partir)\s+d[aeo]|ap[oó]s\s+[ao])\s+(?:alta|consulta|emiss[aã]o|exame)\b(?:\s*\(\s*${DATE.source}\s*\)|\s+em\s+${DATE.source})?)?`, "gi");
+const COUNT_WORD = "(?:um|uma|dois|duas|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|catorze|quatorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento)";
+const DURATION = String.raw`(?:\d+(?:\s*\(\s*\p{L}+(?:\s+\p{L}+)*\s*\))?|${COUNT_WORD}(?:\s+e\s+${COUNT_WORD})*)\s+(?:horas?|dias?|semanas?|m[eê]s(?:es)?)\b`;
+const RELATIVE_RETURN = new RegExp(String.raw`\b(?<negated>${NEGATION})?(?:${RETURN_ACTION}|${SCHEDULE_ACTION})\s+(?:em|at[eé]|dentro de)\s+${DURATION}(?:\s+(?:[uú]til|[uú]teis|corrid[oa]s?)\b)?(?:\s+(?:(?:a contar|a partir)\s+d[aeo]|ap[oó]s\s+[ao])\s+(?:alta|consulta|emiss[aã]o|exame)\b(?:\s*\(\s*${DATE.source}\s*\)|\s+em\s+${DATE.source})?)?`, "giu");
 const NEGATED_FIXED_RETURN = new RegExp(String.raw`\b${NEGATION}(?:${RETURN_ACTION}|${SCHEDULE_ACTION})\s+at[eé]${DATE_QUALIFIER}${DATE.source}`, "gi");
-const DEADLINE = /\b(prazo|data limite|vencimento|vence(?: em)?|pagar ate|defesa ate|recurso(?:\s+(?:a|na|para(?:\s+a)?))?\s+jari|recurso ate|responder ate|entregar ate|comparecer ate|validade|vigencia ate|retorno ate|nao receber apos|indicacao do condutor|fici ate|jari ate)\b/;
+const DEADLINE = /\b(prazo|data limite|vencimento|vence(?: em)?|pagar ate|defesa ate|recurso(?:\s+(?:a|na|para(?:\s+a)?))?\s+jari|recurso ate|responder ate|entregar ate|comparecer ate|cancelar ate|cancelamento ate|validade|vigencia ate|retorno ate|nao receber apos|indicacao do condutor|fici ate|jari ate)\b/;
 const VENCIMENTO = /\b(vencimento|vence(?: em)?)\b/;
-const NON_DEADLINE = /\b(emissao|emitido em|data do documento|coleta|nascimento|realizacao|autuacao em|publicacao|assinatura|infracao em|data da infracao|leitura anterior|leitura atual|proxima leitura|periodo de referencia|referencia)\b/;
+const UNTIL_DATE = /\bate(?:\s+(?:o\s+)?dia)?\s*$/;
+const MEDICAL_LEAVE_END = new RegExp(String.raw`\b(?:afastamento|licenca|atestado)(?:\s+(?:medic[oa]|laboral|do trabalho|valid[oa]|vigente|prorrogad[oa]))*\s+${UNTIL_DATE.source}`);
+const DIRECT_DEADLINE = /(?:\bvence(?:\s+em)?|:)\s*$/;
+const EXTENSION = /\b(?:prorrogad[oa]s?|prorrogacao)(?:\s+do\s+prazo)?\s+ate\b/;
+const DATE_ALTERNATIVE = /^(?:[,/]\s*|(?:,\s*)?(?:ou|e)\s*)$/;
+const DATE_REFERENCE = /\b(?:conforme|referente a|fatura de|cobranca de)\b/;
+const NON_DEADLINE = /\b(?:(?:emissao|emitid[oa] em|data do documento|coleta|nascimento|realizacao|autuacao em|publicacao|assinatura|infracao em|data da infracao|leitura anterior|leitura atual|proxima leitura|periodo de referencia|referencia|atendimento (?:em|para)|agendad[oa] (?:em|para)|fatura (?:de|do dia))\b|(?:atendimento|fatura)\s*:)/;
+const ANCHOR_START = String.raw`\s*(?:(?:[úu]teis|corridos)\s+)?(?:ap[oó]s|a\s+partir\s+d(?:e|[ao]s?))\b`;
+const RELATIVE_DEADLINE = new RegExp(String.raw`\b(?:(?:prazo\s+de|aviso\s+pr[ée]vio\s+de|anteced[êe]ncia\s+de|em\s+at[ée])\s+(?:(?:no\s+m[ií]nimo|at[ée])\s+)?${DURATION}|${DURATION}(?=${ANCHOR_START}))`, "giu");
+const ANCHOR_PREFIX = new RegExp(`^${ANCHOR_START}`, "iu");
+const ANCHOR_DATE = new RegExp(String.raw`${DATE.source}|(?<![\d/])\b(?:0?[1-9]|[12]\d|3[01])/(?:0?[1-9]|1[0-2])(?![\d/])`, "iu");
 const VALIDITY_START = /\bvigencia\b\s*:?\s*(?:de\b)?$/;
 const RANGE_SEPARATOR = /^\s*(?:a|ate|[-–—])\s*$/;
 const dayNumber = (year, month, day) => Date.UTC(year, month - 1, day) / 86400000;
 
+function isAnchorPrefix(text) {
+  return ANCHOR_PREFIX.test(text) && !/,\s*ate\b/.test(normalize(text));
+}
+
 function datesFrom(text, now, isMedical, excludedDates) {
   const today = dayNumber(now.getFullYear(), now.getMonth() + 1, now.getDate());
   const dates = new Map();
+  const ambiguousDeadlines = new Set();
   const lines = text.split("\n");
   let offset = 0;
   for (const [index, line] of lines.entries()) {
     const lineOffset = offset;
     offset += line.length + 1;
     const matches = [...line.matchAll(DATE)];
+    const lineDates = [];
     let lastEnd = 0;
     let validityEnd;
+    let pendingDeadline;
+    let clauseDeadline;
+    let hasRelativeDuration = false;
+    const alternatives = new Set();
+    const collectAmbiguity = () => {
+      if (!alternatives.size) return;
+      clauseDeadline.explicit = false;
+      ambiguousDeadlines.add(clauseDeadline.label);
+      for (const label of alternatives) ambiguousDeadlines.add(label);
+      alternatives.clear();
+    };
     for (const [position, match] of matches.entries()) {
-      const [, d, m, y] = match;
-      const epoch = dayNumber(+y, +m, +d);
+      const [, d, numericMonth, writtenMonth, y] = match;
+      const m = numericMonth ? +numericMonth : MONTHS.indexOf(normalize(writtenMonth)) + 1;
+      const epoch = dayNumber(+y, m, +d);
       const valid = new Date(epoch * 86400000);
       const prefix = line.slice(lastEnd, match.index).trim();
       lastEnd = match.index + match[0].length;
-      if (excludedDates.has(lineOffset + match.index)) continue;
       const previous = lines[index - 1]?.trim() ?? "";
-      const context = normalize(prefix || (line.trimStart().startsWith(match[0]) && ![...previous.matchAll(DATE)].length ? previous : ""));
+      const clauses = (prefix || (line.trimStart().startsWith(match[0]) && ![...previous.matchAll(DATE)].length ? previous : "")).split(CLAUSE_BOUNDARY);
+      if (clauses.length > 1) {
+        collectAmbiguity();
+        pendingDeadline = undefined;
+        clauseDeadline = undefined;
+        hasRelativeDuration = false;
+      }
+      const dateOffset = lineOffset + match.index;
+      if (excludedDates.has(dateOffset)) {
+        if (excludedDates.get(dateOffset)) hasRelativeDuration = true;
+        continue;
+      }
+      const context = clauses.at(-1);
       const next = matches[position + 1];
-      const startsValidity = Boolean(next) && VALIDITY_START.test(context) && RANGE_SEPARATOR.test(normalize(line.slice(lastEnd, next.index)));
+      const startsValidity = Boolean(next) && VALIDITY_START.test(normalize(context)) && RANGE_SEPARATOR.test(normalize(line.slice(lastEnd, next.index)));
       if (startsValidity) validityEnd = next.index;
-      if (+y < 1900 || valid.getUTCMonth() + 1 !== +m || valid.getUTCDate() !== +d) continue;
-      const purpose = isMedical ? MEDICAL_DATE_ACTIONS.find(([, pattern]) => pattern.test(context))?.[0] : undefined;
-      if (isMedical && HISTORICAL_RETURN.test(context)) continue;
-      const explicit = !startsValidity && (match.index === validityEnd || DEADLINE.test(context) || Boolean(purpose));
-      const date = { label: `${d.padStart(2, "0")}/${m.padStart(2, "0")}/${y}`, days: epoch - today, explicit, historical: !explicit && (startsValidity || NON_DEADLINE.test(context)) };
-      date.isDueDate = explicit && VENCIMENTO.test(context);
+      if (+y < 1900 || valid.getUTCMonth() + 1 !== m || valid.getUTCDate() !== +d) continue;
+      const normalizedContext = normalize(context);
+      const purpose = isMedical ? MEDICAL_DATE_ACTIONS.find(([, pattern]) => pattern.test(normalizedContext))?.[0] : undefined;
+      if (isMedical && HISTORICAL_RETURN.test(normalizedContext)) continue;
+      const lastRelative = [...context.matchAll(RELATIVE_DEADLINE)].at(-1);
+      const afterRelative = lastRelative ? context.slice(lastRelative.index + lastRelative[0].length) : context;
+      if (lastRelative) hasRelativeDuration = true;
+      const anchorsDuration = lastRelative && isAnchorPrefix(afterRelative);
+      const dateContext = normalize(afterRelative);
+      const hasUntilMarker = UNTIL_DATE.test(dateContext);
+      const extendsDeadline = hasUntilMarker && EXTENSION.test(dateContext);
+      const hasDeadlineLabel = DEADLINE.test(dateContext) || (hasRelativeDuration && hasUntilMarker);
+      const hasDirectMarker = hasUntilMarker || DIRECT_DEADLINE.test(dateContext);
+      const isReference = DATE_REFERENCE.test(dateContext);
+      const isLeaveEnd = isMedical && MEDICAL_LEAVE_END.test(dateContext);
+      const historical = startsValidity || Boolean(anchorsDuration) || isLeaveEnd || NON_DEADLINE.test(normalizedContext);
+      const endsValidity = match.index === validityEnd;
+      const moveDeadline = pendingDeadline && hasDirectMarker && !hasDeadlineLabel && !historical && !lastRelative && !endsValidity;
+      const explicit = !startsValidity && !anchorsDuration && !isLeaveEnd && Boolean(endsValidity || hasDeadlineLabel || purpose || moveDeadline || extendsDeadline);
+      const isDueDate = explicit && Boolean(VENCIMENTO.test(dateContext) || (moveDeadline && pendingDeadline.isDueDate) || (extendsDeadline && clauseDeadline?.isDueDate));
+      if (moveDeadline) pendingDeadline.explicit = false;
+      if (explicit && extendsDeadline && clauseDeadline) clauseDeadline.explicit = false;
+      const date = { label: `${d.padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`, days: epoch - today, explicit, isDueDate, historical: !explicit && historical };
       if (explicit && purpose) date.purpose = purpose;
+      if (explicit && (moveDeadline || extendsDeadline)) alternatives.clear();
+      else if (explicit) collectAmbiguity();
+      else if (clauseDeadline && date.label !== clauseDeadline.label && !historical && !lastRelative && !isReference && (pendingDeadline || DATE_ALTERNATIVE.test(dateContext))) alternatives.add(date.label);
+      if (explicit || historical || lastRelative) pendingDeadline = explicit && !endsValidity && !hasDirectMarker && !purpose ? date : undefined;
+      if (explicit) clauseDeadline = date;
+      lineDates.push(date);
+    }
+    collectAmbiguity();
+    for (const date of lineDates) {
       const key = formatDeadline(date);
       const existing = dates.get(key);
-      if (!existing || explicit || (existing.historical && !date.historical)) dates.set(key, date);
+      if (!existing || date.explicit || (existing.historical && !date.historical)) dates.set(key, date);
     }
   }
-  const values = [...dates.values()];
-  const labeled = new Set(values.filter(({ purpose }) => purpose).map(({ label }) => label));
-  return values.filter(({ purpose, label }) => purpose || !labeled.has(label)).sort((a, b) => b.days - a.days);
+  return { dates: [...dates.values()].sort((a, b) => b.days - a.days), ambiguousDeadlines: [...ambiguousDeadlines] };
+}
+
+function relativeDeadlinesFrom(text) {
+  const excerpts = new Map();
+  const anchors = new Set();
+  for (const part of text.split(/[\r\n]+/).flatMap((line) => line.split(CLAUSE_BOUNDARY))) {
+    const clause = part.trim().replace(/\s+/g, " ");
+    for (const match of clause.matchAll(RELATIVE_DEADLINE)) {
+      const start = Math.max(0, match.index - 60);
+      const durationEnd = match.index + match[0].length;
+      const end = durationEnd + 100;
+      const excerpt = `${start ? "…" : ""}${clause.slice(start, end)}${end < clause.length ? "…" : ""}`;
+      excerpts.set(normalize(excerpt), excerpt);
+      const tail = clause.slice(durationEnd);
+      const anchor = tail.match(ANCHOR_DATE);
+      if (anchor && isAnchorPrefix(tail.slice(0, anchor.index))) anchors.add(anchor[0]);
+    }
+  }
+  return { relativeDeadlines: [...excerpts.values()], relativeAnchors: [...anchors] };
 }
 
 function issuerFrom(text, doc) {
@@ -285,15 +371,20 @@ export function analyze(text, now = new Date()) {
   const isMedical = Boolean(doc.medicalSubject);
   const relativeMatches = isMedical ? [...text.matchAll(RELATIVE_RETURN)] : [];
   const negatedFixed = isMedical ? [...text.matchAll(NEGATED_FIXED_RETURN)] : [];
-  const relativeDeadlines = [...new Set(relativeMatches.filter(({ groups }) => !groups.negated).map(([label]) => label.replace(/\s+/g, " ")))];
+  const medicalRelativeDeadlines = [...new Set(relativeMatches.filter(({ groups }) => !groups.negated).map(([label]) => label.replace(/\s+/g, " ")))];
   const negated = [...negatedFixed, ...relativeMatches.filter(({ groups }) => groups.negated)].sort((a, b) => a.index - b.index);
   const medicalInstructions = [...new Set(negated.map((match) => {
     const tail = text.slice(match.index + match[0].length).match(/^[^.!?;\r\n]*(?:[.!?])?/)[0];
     return (match[0] + tail).replace(/\s+/g, " ").trim();
   }))];
-  const excludedDates = new Set([...relativeMatches, ...negatedFixed].flatMap((instruction) =>
-    [...instruction[0].matchAll(DATE)].map((date) => instruction.index + date.index)));
-  const dates = datesFrom(text, now, isMedical, excludedDates);
+  const excludedDates = new Map([...relativeMatches, ...negatedFixed].flatMap((instruction) => {
+    const anchorsDuration = Boolean(instruction.groups && !instruction.groups.negated);
+    return [...instruction[0].matchAll(DATE)].map((date) => [instruction.index + date.index, anchorsDuration]);
+  }));
+  const { dates, ambiguousDeadlines } = datesFrom(text, now, isMedical, excludedDates);
+  const relative = isMedical
+    ? { relativeDeadlines: medicalRelativeDeadlines, relativeAnchors: [] }
+    : relativeDeadlinesFrom(text);
   const explicit = dates.filter((date) => date.explicit);
   let ordered;
   if (isMedical) {
@@ -345,9 +436,10 @@ export function analyze(text, now = new Date()) {
     deadline,
     otherDeadlines,
     earlierDeadlines,
-    relativeDeadlines,
     medicalInstructions,
     candidate,
+    ambiguousDeadlines,
+    ...relative,
     issuer,
     reference,
     amounts,
@@ -398,14 +490,14 @@ export function whatsappMessages(result, name, details) {
   const subject = maskTaxIds([
     `Escrevo sobre ${docLabel}.`,
     !isMedical && issuer ? `Emissor: ${issuer}.` : "",
-    !isMedical && reference ? `Referência: ${reference}.` : "",
+    !isMedical && reference ? `Referência: ${reference.replace(/\p{P}+$/u, "")}.` : "",
     !isMedical && primaryAmount ? `Valor informado: ${primaryAmount}.` : "",
     !isMedical ? dateLabel : "",
     ...dates.map((date) => {
       const instruction = date.purpose ? formatDeadline(date) : `Data indicada no documento: ${date.label}`;
       return `${instruction}.${isMedical && isOverdueDeadline(date) ? " Prazo vencido." : ""}`;
     }),
-    ...relativeDeadlines.map((label) => `Orientação de prazo: ${label}.`),
+    ...(isMedical ? relativeDeadlines : []).map((label) => `Orientação de prazo: ${label}.`),
   ].filter(Boolean).join(" "));
   const extra = maskTaxIds(details.trim(), { preserveBarePhone: true });
 

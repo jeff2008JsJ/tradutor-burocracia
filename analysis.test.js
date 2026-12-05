@@ -30,6 +30,113 @@ test("does not call a collection date or an unlabeled date a deadline", () => {
   assert.equal(analyze("Hemograma\nColeta: 14/05/2026", today).candidate, null);
 });
 
+test("reads a written cancellation deadline without promoting an unrelated date", () => {
+  const result = analyze("Cancelar até 18 de maio de 2026. Anotação do balcão: 22/05/2026\nPrazo: 31 de junho de 2026", today);
+  assert.equal(result.deadline.label, "18/05/2026");
+  assert.equal(result.deadline.days, 6);
+  assert.deepEqual(result.earlierDeadlines, []);
+  assert.match(whatsappMessages(result, "", "")[1], /Prazo indicado: 18\/05\/2026/);
+  assert.equal(analyze("Cancelar até 8 de MARÇO de 2026", today).deadline.label, "08/03/2026");
+});
+
+test("prefers the date after a deadline label's colon or até marker", () => {
+  for (const [text, days] of [
+    ["Prazo para contestar a cobrança de 18 de maio de 2026: 30/05/2026", 18],
+    ["Prazo para contestar a cobrança de 18 de maio de 2026 até 30/05/2026", 18],
+    ["Prazo para contestar: 30/05/2026, conforme cobrança de 18 de maio de 2026", 18],
+  ]) {
+    const result = analyze(text, today);
+    assert.equal(result.deadline.label, "30/05/2026");
+    assert.equal(result.deadline.days, days);
+    assert.deepEqual(result.earlierDeadlines, []);
+  }
+  const separate = analyze("Vencimento: 20/05/2026, prazo para contestar: 30/05/2026. Anotação: 02/06/2026", today);
+  assert.equal(separate.deadline.label, "20/05/2026");
+  assert.deepEqual(separate.otherDeadlines.map(({ label }) => label), ["30/05/2026"]);
+});
+
+test("highlights relative notice periods without turning an anchor into a deadline", () => {
+  const result = analyze("Contrato de academia: fidelidade de 12 meses. Aviso prévio de 30 dias antes da próxima cobrança.\nPrazo de 7 dias úteis a partir de 14/05/2026", today);
+  assert.equal(result.deadline, null);
+  assert.deepEqual(result.relativeDeadlines, ["Aviso prévio de 30 dias antes da próxima cobrança", "Prazo de 7 dias úteis a partir de 14/05/2026"]);
+  assert.doesNotMatch(whatsappMessages(result, "", "")[1], /(?:Prazo indicado|Vencimento):/);
+});
+
+test("keeps the date immediately after vence em when a later reference date follows", () => {
+  const result = analyze("Pagamento vence em 20/05/2026, conforme fatura de 18/05/2026", today);
+  assert.equal(result.deadline.label, "20/05/2026");
+  assert.deepEqual(result.earlierDeadlines, []);
+});
+
+test("replaces an earlier due date with an explicit extension", () => {
+  for (const extension of ["prorrogado até", "prorrogação até"]) {
+    const result = analyze(`Pagamento vence em 20/05/2026, ${extension} 30/05/2026`, today);
+    assert.equal(result.deadline.label, "30/05/2026");
+    assert.deepEqual(result.earlierDeadlines, []);
+    assert.match(whatsappMessages(result, "", "")[1], /Vencimento: 30\/05\/2026\./);
+  }
+});
+
+test("returns ambiguous dates for confirmation without choosing one as the deadline", () => {
+  for (const text of ["Prazo: 20/05/2026 ou 30/05/2026", "Prazo para contestar 20/05/2026, 30/05/2026"]) {
+    const result = analyze(text, today);
+    assert.equal(result.deadline, null);
+    assert.deepEqual(result.ambiguousDeadlines, ["20/05/2026", "30/05/2026"]);
+    assert.doesNotMatch(whatsappMessages(result, "", "")[1], /(?:Prazo indicado|Vencimento):/);
+  }
+});
+
+test("keeps the labeled deadline when another date is labeled as an appointment or reference", () => {
+  for (const label of ["atendimento agendado para", "Atendimento:", "agendado para", "emissão em", "fatura de", "fatura emitida em", "publicação em"]) {
+    const result = analyze(`Prazo para contestar 20/05/2026, ${label} 30/05/2026`, today);
+    assert.equal(result.deadline?.label, "20/05/2026", label);
+    assert.deepEqual(result.ambiguousDeadlines, [], label);
+    assert.deepEqual(result.otherDeadlines, [], label);
+  }
+});
+
+test("recognizes a relative deadline with a parenthesized written duration", () => {
+  for (const text of [
+    "Prazo de 7 (sete) dias úteis a partir de 14 de maio de 2026",
+    "Aviso prévio de 21 (vinte e um) dias a partir de 14/05/2026",
+  ]) {
+    const result = analyze(text, today);
+    assert.equal(result.deadline, null);
+    assert.deepEqual(result.relativeDeadlines, [text]);
+    assert.doesNotMatch(whatsappMessages(result, "", "")[1], /(?:Prazo indicado|Vencimento):/);
+  }
+});
+
+test("keeps an explicit cutoff alongside a relative deadline in the same clause", () => {
+  const text = "Prazo de 7 (sete) dias úteis, até 30/05/2026";
+  const result = analyze(text, today);
+  assert.equal(result.deadline?.label, "30/05/2026");
+  assert.deepEqual(result.relativeDeadlines, [text]);
+  for (const message of whatsappMessages(result, "", "")) {
+    assert.match(message, /Prazo indicado: 30\/05\/2026\./);
+  }
+});
+
+test("identifies a publication date as the start of a relative count, not the deadline", () => {
+  for (const [duration, date] of [["Prazo de sete dias", "20/05/2026"], ["Sete dias", "20/05"]]) {
+    const text = `${duration} após a publicação, prevista até ${date}`;
+    const result = analyze(text, today);
+    assert.equal(result.deadline, null);
+    assert.deepEqual(result.relativeDeadlines, [text]);
+    assert.deepEqual(result.relativeAnchors, [date]);
+    assert.doesNotMatch(whatsappMessages(result, "", "")[1], /(?:Prazo indicado|Vencimento):/);
+  }
+});
+
+test("finds conflicting relative deadlines at the end of long pasted text without duplicating repeated clauses", () => {
+  const first = "Prazo de 15 dias após recebimento";
+  const second = "Prazo de 30 dias após recebimento";
+  const text = `Aditivo\n${"Trecho digitalizado — anexo indisponível.\n".repeat(1500)}${first}\n${second}\n${first}`;
+  const result = analyze(text, today);
+  assert.equal(result.deadline, null);
+  assert.deepEqual(result.relativeDeadlines, [first, second]);
+});
+
 test("uses the end, not the start, of a contract validity range", () => {
   for (const period of ["Vigência de 03/06/2026 a 30/06/2026", "Prazo de vigência: 03/06/2026 até 30/06/2026"]) {
     const onlyPeriod = analyze(`Contrato\n${period}`, today);
@@ -38,6 +145,13 @@ test("uses the end, not the start, of a contract validity range", () => {
     assert.equal(withDueDate.deadline.label, "11/06/2026");
     assert.deepEqual(withDueDate.otherDeadlines.map(({ label }) => label), ["30/06/2026"]);
   }
+});
+
+test("uses the end of a written validity range while preserving a relative notice", () => {
+  const result = analyze("Contrato\nPrazo de vigência: 3 de junho de 2026 a 30 de junho de 2026. Aviso prévio de 7 dias para renovação.", today);
+  assert.equal(result.deadline.label, "30/06/2026");
+  assert.deepEqual(result.earlierDeadlines, []);
+  assert.deepEqual(result.relativeDeadlines, ["Aviso prévio de 7 dias para renovação"]);
 });
 
 test("explains exam terms without interpreting results or adding results to WhatsApp", () => {
@@ -79,6 +193,57 @@ test("keeps a return interval separate from the scheduling deadline and emission
     assert.doesNotMatch(message, /05\/12\/2026|MED-123456/);
   }
   assert.match(whatsappMessages(result, "", "")[1], /confirmar o prazo e como agendar o retorno/);
+});
+
+test("reads written and parenthesized counts in medical return intervals", () => {
+  for (const count of ["sete", "7 (sete)"]) {
+    const instruction = `Retorno em ${count} dias úteis após a consulta`;
+    const result = analyze(`Laudo médico\nHemograma\n${instruction}`, today);
+    assert.equal(result.deadline, null);
+    assert.deepEqual(result.relativeDeadlines, [instruction]);
+    assert.ok(whatsappMessages(result, "", "")[1].includes(instruction));
+  }
+});
+
+test("keeps medical return duration qualifiers with every supported unit", () => {
+  for (const duration of ["48 horas corridas", "7 dias corridos", "duas semanas corridas", "dois meses corridos", "7 dias úteis"]) {
+    const instruction = `Retorno em ${duration} após a alta`;
+    const result = analyze(`Guia de retorno\n${instruction}`, today);
+    assert.deepEqual(result.relativeDeadlines, [instruction], duration);
+    assert.ok(whatsappMessages(result, "", "")[1].includes(instruction), duration);
+  }
+});
+
+test("keeps an explicit scheduling cutoff after the discharge date in a return interval", () => {
+  const instruction = "Agendar até 30 dias após a alta (12/05/2026)";
+  const result = analyze(`Guia de retorno\n${instruction}, até 22/05/2026`, today);
+  assert.equal(result.deadline?.label, "22/05/2026");
+  assert.deepEqual(result.relativeDeadlines, [instruction]);
+  assert.deepEqual(result.otherDeadlines, []);
+  for (const message of whatsappMessages(result, "", "")) assert.match(message, /22\/05\/2026/);
+});
+
+test("does not use a medical leave end date as the return cutoff", () => {
+  const instruction = "Retorno em 7 dias úteis após a alta (01/05/2026)";
+  for (const label of ["afastamento", "licença", "licença médica", "atestado", "atestado válido", "afastamento prorrogado"]) {
+    const text = `Guia de retorno\n${instruction}, ${label} até 08/05/2026`;
+    const result = analyze(text, today);
+    assert.equal(result.deadline, null, label);
+    assert.equal(result.candidate, null, label);
+    assert.deepEqual(result.relativeDeadlines, [instruction], label);
+    for (const message of whatsappMessages(result, "", "")) assert.doesNotMatch(message, /08\/05\/2026|Prazo vencido/);
+    const withCutoff = analyze(`${text}, agendar até 22/05/2026`, today);
+    assert.equal(formatDeadline(withCutoff.deadline), "Agendar até 22/05/2026", label);
+    assert.deepEqual(withCutoff.otherDeadlines, [], label);
+  }
+});
+
+test("keeps an independent confirmed deadline when a scheduling option has the same date", () => {
+  const result = analyze("Guia de retorno\nAgendar até 22/05/2026 ou 30/05/2026\nPrazo para entregar documentos: 22/05/2026", today);
+  assert.equal(result.deadline?.label, "22/05/2026");
+  assert.deepEqual(result.ambiguousDeadlines, ["22/05/2026", "30/05/2026"]);
+  assert.deepEqual(result.otherDeadlines, []);
+  assert.match(whatsappMessages(result, "", "")[1], /Data indicada no documento: 22\/05\/2026/);
 });
 
 test("does not invent a date or count treatment durations as return deadlines", () => {
@@ -400,6 +565,15 @@ test("redacts tax IDs embedded in every source of a WhatsApp draft", () => {
     assert.doesNotMatch(message, /123\.456|123456789|23\.456/);
   }
   assert.equal(maskTaxIds("CPF 12345678901; código 012345678901234"), "CPF [documento oculto]; código 012345678901234");
+});
+
+test("adds just one period after a protocol reference in both WhatsApp drafts", () => {
+  for (const [input, expected] of [["EX-15418.", "EX-15418"], ["AB-12.34/2026...", "AB-12.34/2026"]]) {
+    const result = analyze(`Protocolo nº ${input}`, today);
+    for (const message of whatsappMessages(result, "", "")) {
+      assert.equal(message.split("\n\n")[1], `Escrevo sobre um documento que recebi. Referência: ${expected}.`);
+    }
+  }
 });
 
 test("detects and redacts an OCR CPF written in groups separated by spaces", () => {

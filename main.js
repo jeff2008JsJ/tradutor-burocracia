@@ -99,9 +99,9 @@ function translateDocument() {
     return;
   }
   result = analyze(documentText.value);
-  const { doc, alerts, deadline, candidate, otherDeadlines, relativeDeadlines, medicalInstructions, fields, terms } = result;
+  const { doc, alerts, deadline, candidate, otherDeadlines, relativeDeadlines, relativeAnchors, ambiguousDeadlines, medicalInstructions, fields, terms } = result;
   const isMedical = Boolean(doc.medicalSubject);
-  const [firstRelative] = relativeDeadlines;
+  const firstRelative = isMedical ? relativeDeadlines[0] : undefined;
   const overdue = (date) => isMedical && isOverdueDeadline(date) ? "Prazo vencido. " : "";
   byId("doc-type").textContent = doc.name;
   const hasOverdueDeadline = isMedical && deadline && [deadline, ...otherDeadlines].some(isOverdueDeadline);
@@ -111,28 +111,39 @@ function translateDocument() {
   renderList("steps", medicalInstructions.length
     ? [...medicalInstructions.map((instruction) => `O documento diz: “${instruction}”`), "Se tiver dúvida, confirme a orientação pelo canal oficial da unidade de saúde."]
     : doc.steps);
+  const hasAmbiguous = ambiguousDeadlines.length > 0;
+  const hasRelative = relativeDeadlines.length > 0;
   byId("deadline-card").classList.toggle("overdue", Boolean(deadline && (isMedical ? isOverdueDeadline(deadline) : deadline.days < 0)));
   byId("deadline-card").classList.toggle("neutral", !deadline && !firstRelative);
   byId("deadline-title").textContent = isMedical && (deadline || firstRelative)
     ? "Prazo ou retorno indicado"
     : deadline
       ? "Prazo que você não pode perder"
-      : candidate ? "Data citada no documento" : "Nenhum prazo encontrado";
-  byId("deadline-date").textContent = deadline ? formatDeadline(deadline) : firstRelative ?? candidate?.label ?? "";
-  byId("deadline-date").hidden = !deadline && !firstRelative && !candidate;
+      : hasAmbiguous ? "Datas a confirmar" : hasRelative ? "Prazos relativos no documento" : candidate ? "Data citada no documento" : "Nenhum prazo encontrado";
+  byId("deadline-date").textContent = deadline ? formatDeadline(deadline) : firstRelative ?? (isMedical && !hasAmbiguous ? candidate?.label : undefined) ?? "";
+  byId("deadline-date").hidden = !deadline && !firstRelative && !(isMedical && candidate && !hasAmbiguous);
   byId("deadline-note").textContent = deadline
     ? `${overdue(deadline)}${remaining(deadline.days)} Confirme ${isMedical ? "a data" : "o prazo"} no documento original.`
     : firstRelative
       ? "Esse prazo está escrito como intervalo. Confirme a data com a equipe de saúde."
-      : candidate
-        ? `Não reconheci esta data como prazo. ${remaining(candidate.days)} Confira no original se ela é uma data-limite.`
-        : "Não encontrei uma data-limite no texto. Confira o original ou pergunte a quem enviou.";
+      : hasRelative
+        ? "Confira no original a partir de quando contar e qual regra se aplica."
+        : hasAmbiguous ? "Não consegui confirmar uma data-limite."
+          : candidate ? `${candidate.label} aparece no texto, mas não foi identificada como prazo.`
+            : "Não encontrei uma data-limite no texto. Confira o original ou pergunte a quem enviou.";
   renderList("other-deadlines", [
     ...otherDeadlines.map((date) => {
       const prefix = date.purpose ? "" : isMedical ? "Outra data indicada" : date.days < 0 ? "Prazo anterior" : "Outro prazo";
       return `${prefix ? `${prefix}: ` : ""}${formatDeadline(date)}. ${overdue(date)}${remaining(date.days)}`;
     }),
-    ...relativeDeadlines.slice(deadline ? 0 : 1),
+    ...(isMedical ? relativeDeadlines.slice(deadline ? 0 : 1) : []),
+  ]);
+  renderList("ambiguous-deadlines", hasAmbiguous
+    ? [`Datas a confirmar: ${ambiguousDeadlines.join(" ou ")}. Confira no original qual delas é o prazo.`]
+    : []);
+  renderList("relative-deadlines", [
+    ...(isMedical ? [] : relativeDeadlines).map((excerpt) => `Trecho: ${excerpt}`),
+    ...relativeAnchors.map((date) => `Possível início da contagem: ${date}. Confira no original quando a contagem começa.`),
   ]);
   renderDefinitions("fields", fields);
   renderDefinitions("terms", terms);
