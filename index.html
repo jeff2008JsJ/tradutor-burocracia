@@ -4,9 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f7ed">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Descomplica">
   <meta name="description" content="Entenda multas, contas, contratos e exames em português simples.">
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
-  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
   <title>Descomplica — Tradutor de burocracia</title>
 </head>
@@ -23,6 +25,10 @@
         <p class="eyebrow"><span></span> TRADUTOR DE BUROCRACIA</p>
         <h1 id="title">Seu documento,<br> <em>sem complicação.</em></h1>
         <p class="intro">Abra uma foto ou PDF de uma conta, multa, contrato ou exame. Entenda o que diz, o que fazer hoje e qual prazo merece atenção.</p>
+        <div class="install-action" id="install-action" hidden>
+          <button type="button" class="button secondary" id="install-app">Instalar no celular</button>
+          <p class="intro" id="install-instructions" hidden>No Safari, toque em <strong>Compartilhar</strong> e escolha <strong>Adicionar à Tela de Início</strong>. Se já desbloqueou o acesso no Safari, abra <strong>Já paguei — inserir código</strong> no app instalado e digite novamente o código que recebeu.</p>
+        </div>
       </div>
       <div class="illustration" aria-hidden="true">
         <svg viewBox="0 0 256 172" fill="none">
