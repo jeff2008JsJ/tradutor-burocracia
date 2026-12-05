@@ -1,6 +1,7 @@
-import { getDocument, GlobalWorkerOptions } from "pdfjs-dist";
-import workerSrc from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import "./pdf-compat.js";
+import { getDocument, GlobalWorkerOptions } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { extractPdfPages } from "./pdf.js";
+import workerSrc from "./pdf-worker.js?worker&url";
 
 GlobalWorkerOptions.workerSrc = workerSrc;
 
