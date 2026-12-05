@@ -267,10 +267,7 @@ function datesFrom(text, now, isMedical, excludedDates) {
       if (!existing || date.explicit || (existing.historical && !date.historical)) dates.set(key, date);
     }
   }
-  const values = [...dates.values()];
-  const labeled = new Set(values.filter(({ purpose }) => purpose).map(({ label }) => label));
-  const result = values.filter(({ purpose, label }) => purpose || !labeled.has(label)).sort((a, b) => b.days - a.days);
-  return { dates: result, ambiguousDeadlines: [...ambiguousDeadlines] };
+  return { dates: [...dates.values()].sort((a, b) => b.days - a.days), ambiguousDeadlines: [...ambiguousDeadlines] };
 }
 
 function relativeDeadlinesFrom(text) {

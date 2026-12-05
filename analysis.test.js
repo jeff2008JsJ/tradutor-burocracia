@@ -214,6 +214,14 @@ test("keeps an explicit scheduling cutoff after the discharge date in a return i
   for (const message of whatsappMessages(result, "", "")) assert.match(message, /22\/05\/2026/);
 });
 
+test("keeps an independent confirmed deadline when a scheduling option has the same date", () => {
+  const result = analyze("Guia de retorno\nAgendar até 22/05/2026 ou 30/05/2026\nPrazo para entregar documentos: 22/05/2026", today);
+  assert.equal(result.deadline?.label, "22/05/2026");
+  assert.deepEqual(result.ambiguousDeadlines, ["22/05/2026", "30/05/2026"]);
+  assert.deepEqual(result.otherDeadlines, []);
+  assert.match(whatsappMessages(result, "", "")[1], /Data indicada no documento: 22\/05\/2026/);
+});
+
 test("does not invent a date or count treatment durations as return deadlines", () => {
   const result = analyze("Guia de retorno\nEmissão: 11/05/2026\nRetorno em 10 dias úteis após a consulta.\nUsar por 7 dias.", today);
   assert.equal(result.deadline, null);
