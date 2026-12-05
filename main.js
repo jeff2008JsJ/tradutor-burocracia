@@ -326,6 +326,7 @@ if (pixKey) {
 if (contactWhatsApp) {
   contact.href = `https://wa.me/${contactWhatsApp.replace(/\D/g, "")}`;
   contact.hidden = false;
+  byId("payment-contact-fallback").hidden = true;
 }
 byId("payment-soon").hidden = Boolean(checkoutUrl || pixKey);
 byId("payment-instructions").hidden = !checkoutUrl && !pixKey;
