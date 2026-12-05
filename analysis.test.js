@@ -165,3 +165,13 @@ test("redacts bare CPFs after number labels or whitespace, including line breaks
   }
   assert.equal(maskTaxIds("Telefone:\n11912345678", { preserveBarePhone: true }), "Telefone:\n11912345678");
 });
+
+test("keeps phone numbers separated from CPF labels by blank lines or other text", () => {
+  const options = { preserveBarePhone: true };
+  for (const text of ["Mencione CPF\n\n11987654321", "CPF nº:\r\n \t\r\n11987654321", "CPF:\nContato: 11987654321", "CPF\nnº\n11987654321"]) {
+    assert.equal(maskTaxIds(text, options), text);
+    assert.equal(Object.fromEntries(analyze(text, today).fields).CPF, undefined);
+  }
+  assert.equal(maskTaxIds("CPF\r\nnº 12345678909", options), "CPF\r\nnº [documento oculto]");
+  assert.equal(maskTaxIds("CPF:\n12345678909", options), "CPF:\n[documento oculto]");
+});
