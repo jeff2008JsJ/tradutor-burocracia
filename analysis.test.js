@@ -35,7 +35,7 @@ test("reads a written cancellation deadline without promoting an unrelated date"
   assert.equal(result.deadline.label, "18/05/2026");
   assert.equal(result.deadline.days, 6);
   assert.deepEqual(result.earlierDeadlines, []);
-  assert.match(whatsappMessages(result, "", "")[1], /Data indicada no documento: 18\/05\/2026/);
+  assert.match(whatsappMessages(result, "", "")[1], /Prazo indicado: 18\/05\/2026/);
   assert.equal(analyze("Cancelar até 8 de MARÇO de 2026", today).deadline.label, "08/03/2026");
 });
 
@@ -51,15 +51,15 @@ test("prefers the date after a deadline label's colon or até marker", () => {
     assert.deepEqual(result.earlierDeadlines, []);
   }
   const separate = analyze("Vencimento: 20/05/2026, prazo para contestar: 30/05/2026. Anotação: 02/06/2026", today);
-  assert.equal(separate.deadline.label, "30/05/2026");
-  assert.deepEqual(separate.earlierDeadlines.map(({ label }) => label), ["20/05/2026"]);
+  assert.equal(separate.deadline.label, "20/05/2026");
+  assert.deepEqual(separate.otherDeadlines.map(({ label }) => label), ["30/05/2026"]);
 });
 
 test("highlights relative notice periods without turning an anchor into a deadline", () => {
   const result = analyze("Contrato de academia: fidelidade de 12 meses. Aviso prévio de 30 dias antes da próxima cobrança.\nPrazo de 7 dias úteis a partir de 14/05/2026", today);
   assert.equal(result.deadline, null);
   assert.deepEqual(result.relativeDeadlines, ["Aviso prévio de 30 dias antes da próxima cobrança", "Prazo de 7 dias úteis a partir de 14/05/2026"]);
-  assert.doesNotMatch(whatsappMessages(result, "", "")[1], /Data indicada no documento/);
+  assert.doesNotMatch(whatsappMessages(result, "", "")[1], /(?:Prazo indicado|Vencimento):/);
 });
 
 test("keeps the date immediately after vence em when a later reference date follows", () => {
@@ -73,7 +73,7 @@ test("replaces an earlier due date with an explicit extension", () => {
     const result = analyze(`Pagamento vence em 20/05/2026, ${extension} 30/05/2026`, today);
     assert.equal(result.deadline.label, "30/05/2026");
     assert.deepEqual(result.earlierDeadlines, []);
-    assert.match(whatsappMessages(result, "", "")[1], /Data indicada no documento: 30\/05\/2026\./);
+    assert.match(whatsappMessages(result, "", "")[1], /Vencimento: 30\/05\/2026\./);
   }
 });
 
@@ -82,7 +82,7 @@ test("returns ambiguous dates for confirmation without choosing one as the deadl
     const result = analyze(text, today);
     assert.equal(result.deadline, null);
     assert.deepEqual(result.ambiguousDeadlines, ["20/05/2026", "30/05/2026"]);
-    assert.doesNotMatch(whatsappMessages(result, "", "")[1], /Data indicada no documento/);
+    assert.doesNotMatch(whatsappMessages(result, "", "")[1], /(?:Prazo indicado|Vencimento):/);
   }
 });
 
@@ -94,7 +94,7 @@ test("recognizes a relative deadline with a parenthesized written duration", () 
     const result = analyze(text, today);
     assert.equal(result.deadline, null);
     assert.deepEqual(result.relativeDeadlines, [text]);
-    assert.doesNotMatch(whatsappMessages(result, "", "")[1], /Data indicada no documento/);
+    assert.doesNotMatch(whatsappMessages(result, "", "")[1], /(?:Prazo indicado|Vencimento):/);
   }
 });
 
@@ -104,7 +104,7 @@ test("keeps an explicit cutoff alongside a relative deadline in the same clause"
   assert.equal(result.deadline?.label, "30/05/2026");
   assert.deepEqual(result.relativeDeadlines, [text]);
   for (const message of whatsappMessages(result, "", "")) {
-    assert.match(message, /Data indicada no documento: 30\/05\/2026\./);
+    assert.match(message, /Prazo indicado: 30\/05\/2026\./);
   }
 });
 
@@ -115,7 +115,7 @@ test("identifies a publication date as the start of a relative count, not the de
     assert.equal(result.deadline, null);
     assert.deepEqual(result.relativeDeadlines, [text]);
     assert.deepEqual(result.relativeAnchors, [date]);
-    assert.doesNotMatch(whatsappMessages(result, "", "")[1], /Data indicada no documento/);
+    assert.doesNotMatch(whatsappMessages(result, "", "")[1], /(?:Prazo indicado|Vencimento):/);
   }
 });
 
@@ -130,9 +130,11 @@ test("finds conflicting relative deadlines at the end of long pasted text withou
 
 test("uses the end, not the start, of a contract validity range", () => {
   for (const period of ["Vigência de 03/06/2026 a 30/06/2026", "Prazo de vigência: 03/06/2026 até 30/06/2026"]) {
-    const result = analyze(`Contrato\n${period}\nVencimento: 11/06/2026`, today);
-    assert.equal(result.deadline.label, "30/06/2026");
-    assert.deepEqual(result.earlierDeadlines.map(({ label }) => label), ["11/06/2026"]);
+    const onlyPeriod = analyze(`Contrato\n${period}`, today);
+    assert.equal(onlyPeriod.deadline.label, "30/06/2026");
+    const withDueDate = analyze(`Contrato\n${period}\nVencimento: 11/06/2026`, today);
+    assert.equal(withDueDate.deadline.label, "11/06/2026");
+    assert.deepEqual(withDueDate.otherDeadlines.map(({ label }) => label), ["30/06/2026"]);
   }
 });
 
@@ -209,7 +211,7 @@ test("recognizes monetary amounts after a nonbreaking space or OCR line break", 
 test("identifies the INSS from the header without mistaking the beneficiary for the issuer", () => {
   const result = analyze("Notificação do INSS\nBeneficiário: Maria Oliveira", today);
   assert.equal(Object.fromEntries(result.fields).Emissor, "INSS");
-  assert.match(whatsappMessages(result, "", "")[1], /recebi de INSS/);
+  assert.match(whatsappMessages(result, "", "")[1], /recebi\. Emissor: INSS\./);
   assert.doesNotMatch(whatsappMessages(result, "", "")[1], /Maria Oliveira/);
   assert.equal(analyze("Benefício previdenciário\nInstituto Nacional do Seguro Social\nBeneficiário: Maria Oliveira", today).issuer, "INSS");
   assert.equal(analyze("Notificação do INSS\nEmissor: Agência da Previdência Social\nBeneficiário: Maria Oliveira", today).issuer, "Agência da Previdência Social");
@@ -222,14 +224,141 @@ test("includes confirmed details and omits identity numbers and payment codes fr
   assert.equal(Object.fromEntries(result.fields).CNPJ, "**.***.***/****-**");
   assert.match(Object.fromEntries(result.fields)["Linha digitável"], /^00190/);
   const messages = whatsappMessages(result, "Jefferson", "Não reconheço este valor.");
-  assert.match(messages[0], /contestação/);
-  assert.match(messages[1], /confirmar o que preciso fazer/);
+  assert.match(messages[0], /contestar/);
+  assert.match(messages[1], /confirmar os detalhes/);
   for (const message of messages) {
     assert.match(message, /Jefferson/);
     assert.match(message, /Não reconheço/);
     assert.match(message, /EX-20481/);
     assert.doesNotMatch(message, /123\.456|345\.678\/|00190/);
   }
+});
+test("prioritizes the soonest upcoming deadline on a traffic fine and keeps later JARI deadline", () => {
+  const fine = `DETRAN-SP
+NOTIFICAÇÃO DE PENALIDADE DE MULTA
+Órgão autuador: DETRAN-SP
+AIT nº: A01-984321-7
+Data da infração: 18/04/2026
+Valor original da multa: R$ 130,16
+Valor com 20% de desconto: R$ 104,13
+Vencimento / Data limite para pagamento com desconto: 19/05/2026
+Prazo limite para recurso à JARI: 02/06/2026`;
+  const result = analyze(fine, today);
+  assert.equal(result.doc.name, "Multa de trânsito");
+  assert.equal(result.reference, "A01-984321-7");
+  assert.equal(result.primaryAmount, "R$ 130,16");
+  assert.equal(result.deadline.label, "19/05/2026");
+  assert.equal(result.deadline.days, 7);
+  assert.deepEqual(result.otherDeadlines.map(({ label, days }) => ({ label, days })), [{ label: "02/06/2026", days: 21 }]);
+  assert.ok(result.doc.steps.some((step) => /JARI/.test(step)));
+  const [contest] = whatsappMessages(result, "Maria", "");
+  assert.match(contest, /A01-984321-7/);
+  assert.match(contest, /R\$ 130,16/);
+  assert.match(contest, /Vencimento: 19\/05\/2026/);
+  assert.match(contest, /JARI/);
+});
+
+test("classifies PRF/CTB traffic fines without literal 'multa de trânsito' phrase", () => {
+  const prf = `POLÍCIA RODOVIÁRIA FEDERAL - PRF
+NOTIFICAÇÃO DE PENALIDADE - INFRAÇÃO CTB
+AIT: PRF-2026-88412
+Infração em: 01/05/2026
+Data limite para indicação do condutor (FICI): 09/05/2026
+Prazo para recurso JARI: 25/05/2026
+Valor da penalidade: R$ 293,47`;
+  const result = analyze(prf, today);
+  assert.equal(result.doc.name, "Multa de trânsito");
+  assert.equal(result.reference, "PRF-2026-88412");
+  assert.equal(result.deadline.label, "25/05/2026");
+  assert.deepEqual(result.otherDeadlines.map(({ days }) => days), [-3]);
+});
+
+test("does not treat a JARI hearing date as a filing deadline", () => {
+  const notice = `DETRAN-SP — NOTIFICAÇÃO DE PENALIDADE
+AIT: A01-984321-7
+Sessão de julgamento da JARI: 15/05/2026
+Prazo para recurso à JARI: 28/05/2026`;
+  const result = analyze(notice, today);
+  assert.equal(result.deadline.label, "28/05/2026");
+  assert.deepEqual(result.otherDeadlines, []);
+});
+
+test("flags overdue boleto with abusive late fee (>2%) and SPC/Serasa warning", () => {
+  const boleto = `BANCO ITAÚ - 341-7
+34191.79001 01043.510047 91020.150008 4 98760000019989
+Empresa: ACME Serviços Ltda
+CNPJ: 12.345.678/0001-90
+Data do documento: 01/04/2026
+Vencimento: 02/05/2026
+Nosso Número: 109/12345678-8
+Valor do documento: R$ 149,90
+Instruções: Após vencimento cobrar multa de 10% (R$ 14,99) e juros de mora de R$ 3,50 ao dia.
+Valor cobrado atualizado: R$ 199,89
+Sujeito a negativação no SPC/Serasa e protesto em cartório.`;
+  const result = analyze(boleto, today);
+  assert.equal(result.doc.name, "Boleto ou cobrança");
+  assert.equal(result.deadline.label, "02/05/2026");
+  assert.equal(result.deadline.days, -10);
+  assert.equal(result.reference, "109/12345678-8");
+  assert.equal(result.primaryAmount, "R$ 199,89");
+  assert.ok(result.alerts.some((alert) => /vencida/i.test(alert)));
+  assert.ok(result.alerts.some((alert) => /10%.*2%/.test(alert)));
+  assert.ok(result.alerts.some((alert) => /SPC\/Serasa/i.test(alert)));
+  const [contest] = whatsappMessages(result, "Carlos", "");
+  assert.match(contest, /R\$ 199,89/);
+  assert.match(contest, /109\/12345678-8/);
+  assert.match(contest, /10%.*2%/);
+  assert.match(contest, /negativação ou protesto/);
+  assert.doesNotMatch(contest, /34191|12\.345\.678/);
+});
+
+test("bases overdue bill alert on due date even with a future payment cutoff or expired contestation deadline", () => {
+  const overdueWithCutoff = analyze("Boleto\nVencimento: 02/05/2026\nNão receber após 25/05/2026\nValor: R$ 100,00", today);
+  assert.ok(overdueWithCutoff.alerts.some((alert) => /vencida/i.test(alert)));
+  assert.match(whatsappMessages(overdueWithCutoff, "", "")[0], /boleto está vencido/);
+
+  const expiredContestationOnly = analyze("Boleto\nPrazo para contestação até 02/05/2026\nValor: R$ 100,00", today);
+  assert.ok(!expiredContestationOnly.alerts.some((alert) => /vencida/i.test(alert)));
+  assert.doesNotMatch(whatsappMessages(expiredContestationOnly, "", "")[0], /boleto está vencido/);
+});
+
+test("classifies telecom bill with 'Contrato:' header as utility bill and avoids medical glossary false positives", () => {
+  const telecom = `CLARO S.A. - TELEFONIA MÓVEL E BANDA LARGA
+FATURA MENSAL
+Operadora: Claro S.A.
+Contrato: 99887766
+Nº da Fatura: 2026-11987432
+Período de referência: 01/04/2026 a 30/04/2026
+Emissão: 01/05/2026
+Vencimento: 18/05/2026
+Total a pagar: R$ 219,80
+Plano Pós-Pago 30GB: R$ 119,90
+Serviços Digitais / SVA (Clube Apps): R$ 49,90
+Cobrança avulsa: R$ 50,00`;
+  const result = analyze(telecom, today);
+  assert.equal(result.doc.name, "Conta de consumo");
+  assert.equal(result.issuer, "Claro S.A.");
+  assert.equal(result.reference, "2026-11987432");
+  assert.equal(result.primaryAmount, "R$ 219,80");
+  assert.equal(result.deadline.label, "18/05/2026");
+  assert.ok(result.alerts.some((alert) => /SVA|terceiros/i.test(alert)));
+  assert.ok(result.doc.steps.some((step) => /Anatel/.test(step)));
+  assert.ok(!result.terms.some(([term]) => term === "Valor de referência"));
+  assert.ok(result.terms.some(([term]) => term === "SVA"));
+  const [contest] = whatsappMessages(result, "Ana", "");
+  assert.match(contest, /Claro S\.A\./);
+  assert.match(contest, /2026-11987432/);
+  assert.match(contest, /R\$ 219,80/);
+  assert.match(contest, /cancelamento imediato e o estorno/);
+});
+
+test("preserves negative sign when extracting primary amount on bill credits", () => {
+  const creditBill = `Fatura de energia elétrica
+Total da fatura -R$ 50,00
+Encargos: R$ 10,00`;
+  const result = analyze(creditBill, today);
+  assert.equal(result.primaryAmount, "-R$ 50,00");
+  assert.match(whatsappMessages(result, "", "")[0], /Valor informado: -R\$ 50,00\./);
 });
 
 test("redacts tax IDs embedded in every source of a WhatsApp draft", () => {
@@ -271,6 +400,11 @@ test("preserves user-provided phone numbers without exposing identifiable CPFs",
   }
 });
 
+test("names the issuer in messages without gluing a preposition to it", () => {
+  const [contest] = whatsappMessages(analyze(exampleText(today), today), "", "");
+  assert.match(contest, /uma notificação de trânsito\. Emissor: Departamento Municipal de Trânsito \(exemplo\)\./);
+});
+
 test("redacts bare CPFs after number labels or whitespace, including line breaks", () => {
   for (const label of ["CPF nº ", "CPF n° ", "CPF no. ", "CPF número ", "CPF:\n", "CPF\tNÚMERO:\n\u00a0"]) {
     const cpf = `${label}12345678909`;
@@ -282,10 +416,21 @@ test("redacts bare CPFs after number labels or whitespace, including line breaks
 
 test("keeps phone numbers separated from CPF labels by blank lines or other text", () => {
   const options = { preserveBarePhone: true };
-  for (const text of ["Mencione CPF\n\n11987654321", "CPF nº:\r\n \t\r\n11987654321", "CPF:\nContato: 11987654321", "CPF\nnº\n11987654321"]) {
+  for (const text of ["Mencione CPF\n\n11987654321", "CPF nº:\r\n \t\r\n11987654321", "CPF:\nContato: 11987654321", "CPF\n\nnº\n11987654321", "CPF\nnº\n\n11987654321"]) {
     assert.equal(maskTaxIds(text, options), text);
     assert.equal(Object.fromEntries(analyze(text, today).fields).CPF, undefined);
   }
   assert.equal(maskTaxIds("CPF\r\nnº 12345678909", options), "CPF\r\nnº [documento oculto]");
   assert.equal(maskTaxIds("CPF:\n12345678909", options), "CPF:\n[documento oculto]");
+});
+
+test("redacts CPFs when the label, number marker, and number occupy consecutive lines", () => {
+  const options = { preserveBarePhone: true };
+  for (const marker of ["nº", "n°", "número"]) {
+    const label = `CPF\n${marker}\n`;
+    for (const number of ["12345678909", "123.456.789-09"]) {
+      assert.equal(maskTaxIds(label + number, options), label + "[documento oculto]");
+      assert.equal(Object.fromEntries(analyze(label + number, today).fields).CPF, "***.***.***-**");
+    }
+  }
 });
