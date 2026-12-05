@@ -19,10 +19,18 @@ const idSeparator = (separator) => `${ID_SEPARATOR_SPACE}${separator}${ID_SEPARA
 const ID_DOT = idSeparator(String.raw`\.`);
 const ID_SLASH = idSeparator("/");
 const ID_HYPHEN = idSeparator("-");
-const FORMATTED_CPF = new RegExp(String.raw`(?<!\d)(?:\d{3}${ID_DOT}\d{3}${ID_DOT}\d{3}${ID_HYPHEN}\d{2}|\d{3}[ \t\u00a0]+\d{3}[ \t\u00a0]+\d{3}[ \t\u00a0]+\d{2})(?!\d|\.\d|${ID_SLASH}\d)`);
-const FORMATTED_CNPJ = new RegExp(String.raw`(?<!\d)\d{2}${ID_DOT}\d{3}${ID_DOT}\d{3}${ID_SLASH}\d{4}${ID_HYPHEN}\d{2}(?!\d)`);
-const CPF_GAP = `${ID_INLINE_SPACE}(?:(?::${ID_INLINE_SPACE})?(?:${ID_WRAPPED_LINE})?|${ID_WRAPPED_LINE}:${ID_INLINE_SPACE})`;
-const LABELED_CPF = new RegExp(String.raw`(\bcpf${CPF_GAP}(?:n(?:[º°]|o\.|[úu]mero)${CPF_GAP})?)\d{11}(?!\d)`, "i");
+const CPF_WITH_SEPARATORS = String.raw`\d{3}${ID_DOT}\d{3}${ID_DOT}\d{3}${ID_HYPHEN}\d{2}|\d{3}[ \t\u00a0]+\d{3}[ \t\u00a0]+\d{3}[ \t\u00a0]+\d{2}`;
+const CNPJ_WITH_SEPARATORS = String.raw`\d{2}${ID_DOT}\d{3}${ID_DOT}\d{3}${ID_SLASH}\d{4}${ID_HYPHEN}\d{2}`;
+const FORMATTED_CPF = new RegExp(String.raw`(?<!\d)(?:${CPF_WITH_SEPARATORS})(?!\d|\.\d|${ID_SLASH}\d)`);
+const FORMATTED_CNPJ = new RegExp(String.raw`(?<!\d)${CNPJ_WITH_SEPARATORS}(?!\d)`);
+const ID_LABEL_GAP = `${ID_INLINE_SPACE}(?:(?::${ID_INLINE_SPACE})?(?:${ID_WRAPPED_LINE})?|${ID_WRAPPED_LINE}:${ID_INLINE_SPACE})`;
+const LABEL_DOT = String.raw`(?:${ID_INLINE_SPACE}\.)?`;
+function labeledTaxId(label, formatted, digits) {
+  const dottedLabel = [...label].join(LABEL_DOT + ID_INLINE_SPACE) + LABEL_DOT;
+  return new RegExp(String.raw`(\b${dottedLabel}${ID_LABEL_GAP}(?:n(?:[º°]|o\.|[úu]mero)${ID_LABEL_GAP})?)(?:${formatted}|\d{${digits}})`, "i");
+}
+const LABELED_CPF = labeledTaxId("cpf", CPF_WITH_SEPARATORS, 11);
+const LABELED_CNPJ = labeledTaxId("cnpj", CNPJ_WITH_SEPARATORS, 14);
 const HIDDEN_TAX_ID = "[documento oculto]";
 
 const documents = [
@@ -418,7 +426,7 @@ export function analyze(text, now = new Date()) {
   const amounts = [...new Set([...amountMatches].map(([, before, after, value]) => `${before || after ? "-" : ""}R$ ${value}`))];
   const primaryAmount = primaryAmountFrom(text, amounts);
   const cpf = FORMATTED_CPF.test(text) || LABELED_CPF.test(text);
-  const cnpj = FORMATTED_CNPJ.test(text) || /\bcnpj[ \t]*:?[ \t]*\d{14}\b/i.test(text);
+  const cnpj = FORMATTED_CNPJ.test(text) || LABELED_CNPJ.test(text);
   const barcode = text.match(/\b\d{5}\.\d{5}\s+\d{5}\.\d{6}\s+\d{5}\.\d{6}\s+\d\s+\d{14}\b|\b(?:\d{11}[- ]?\d\s+){3}\d{11}[- ]?\d\b|\b\d{47,48}\b/)?.[0]?.replace(/\s+/g, " ");
   const fields = [
     ["Emissor", issuer], ["Protocolo, auto ou referência", reference],
@@ -466,12 +474,12 @@ export function analyze(text, now = new Date()) {
 export function maskTaxIds(text, { preserveBarePhone = false, compact = false } = {}) {
   const placeholder = compact ? "[oculto]" : HIDDEN_TAX_ID;
   const masked = text
+    .replaceAll(new RegExp(LABELED_CNPJ, "gi"), `$1${placeholder}`)
     .replaceAll(new RegExp(FORMATTED_CNPJ, "g"), placeholder)
     .replace(/(?<!\d)\d{14}(?!\d)/g, placeholder)
+    .replaceAll(new RegExp(LABELED_CPF, "gi"), `$1${placeholder}`)
     .replaceAll(new RegExp(FORMATTED_CPF, "g"), placeholder);
-  return preserveBarePhone
-    ? masked.replaceAll(new RegExp(LABELED_CPF, "gi"), `$1${placeholder}`)
-    : masked.replace(/(?<!\d)\d{11}(?!\d)/g, placeholder);
+  return preserveBarePhone ? masked : masked.replace(/(?<!\d)\d{11}(?!\d)/g, placeholder);
 }
 
 export function formatDeadline({ purpose, label }) {

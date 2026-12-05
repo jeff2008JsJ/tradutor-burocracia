@@ -646,6 +646,22 @@ test("preserves an invoice number and the date that follows in dispute drafts", 
   }
 });
 
+test("masks labeled CPF and CNPJ before slash-number suffixes, including dotted OCR labels", () => {
+  const samples = [
+    ["CPF ", "123.456.789-09", "/2026", "CPF"],
+    ["CPF: ", "123.456.789-09", "/1", "CPF"],
+    ["c.p.f. nº ", "123. 456.789 - 09", " / 1", "CPF"],
+    ["CNPJ: ", "12.345.678/0001-90", "/2026", "CNPJ"],
+    ["C . N . P . J .: ", "12.345.678/0001 - 90", "/1", "CNPJ"],
+  ];
+  for (const [label, id, suffix, field] of samples) {
+    const text = label + id + suffix;
+    assert.equal(maskTaxIds(text), label + "[documento oculto]" + suffix);
+    assert.equal(maskTaxIds(text, { preserveBarePhone: true }), label + "[documento oculto]" + suffix);
+    assert.ok(Object.fromEntries(analyze(text, today).fields)[field]);
+  }
+});
+
 test("does not combine separate paragraphs to form a tax ID", () => {
   const text = "NF 123.456.789 -\n\n09 dias";
   assert.equal(maskTaxIds(text), text);
