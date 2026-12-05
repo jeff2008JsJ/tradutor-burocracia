@@ -21,10 +21,25 @@ const HIDDEN_TAX_ID = "[documento oculto]";
 
 const documents = [
   {
+    name: "Pedido de retorno",
+    pattern: /\b(pedido de retorno|guia de retorno|retorno (?:medico|ambulatorial)|consulta de retorno)\b/,
+    medicalSubject: "um pedido de retorno",
+    summary: "O documento pede que você volte à unidade de saúde ou marque uma nova consulta. Esta explicação não substitui a orientação da equipe de saúde.",
+    steps: ["Entre em contato com a unidade de saúde pelo canal oficial para marcar ou confirmar o retorno.", "Confira se há prazo para agendar, quando deve voltar e o que precisa levar."],
+  },
+  {
+    name: "Laudo médico",
+    pattern: /\b(laudo medico|ultrassonografia|ultrassom|raio[ -]x|radiografia|tomografia|ressonancia magnetica)\b/,
+    medicalSubject: "um laudo de exame",
+    summary: "Este documento descreve o que foi visto em um exame. O laudo é avaliado junto com seus sintomas e histórico; esta explicação não substitui orientação médica.",
+    steps: ["Separe o laudo completo e, se tiver, as imagens para mostrar a quem pediu o exame.", "Confirme com a equipe de saúde como rever o resultado e tire suas dúvidas sobre a conclusão do laudo."],
+  },
+  {
     name: "Exame médico",
     pattern: /\b(hemograma|glicose|glicemia|colesterol|triglicerideos|tsh|laudo laboratorial|resultado do exame|exame laboratorial)\b/,
-    summary: "Este documento parece trazer resultados de exames. As faixas de referência ajudam na leitura, mas não dão um diagnóstico.",
-    steps: ["Guarde o laudo completo e mostre-o ao médico que pediu o exame.", "Se houver indicação de retorno ou orientação escrita no laudo, confirme com a equipe de saúde."],
+    medicalSubject: "um laudo de exame",
+    summary: "Este documento parece trazer resultados de exames. Um valor fora da faixa do laboratório não confirma uma doença. Esta explicação não substitui orientação médica.",
+    steps: ["Separe o laudo completo para mostrar ao médico que pediu o exame e anote dúvidas sobre os resultados marcados como fora da faixa.", "Se não tiver retorno marcado, pergunte à equipe de saúde quando e como rever os resultados."],
   },
   {
     name: "Multa de trânsito",
@@ -120,11 +135,29 @@ const glossary = [
   ["TSH", "Hormônio medido para ajudar a avaliar o funcionamento da tireoide."],
   ["Valor de referência", "Faixa que o laboratório usa para comparar resultados. Não é um diagnóstico."],
   ["Alterado", "Resultado marcado pelo laboratório como fora da faixa esperada. Mostre ao médico; isso sozinho não confirma doença."],
+  ["Hemoglobina", "Proteína dos glóbulos vermelhos que leva oxigênio pelo corpo."],
+  ["Ecogenicidade", "Quanto uma parte do corpo reflete o som no ultrassom. Isso muda o brilho na imagem."],
+  ["Vias biliares", "Canais por onde passa a bile, líquido que ajuda na digestão."],
+  ["Esteatose hepática", "Termo usado para descrever acúmulo de gordura no fígado."],
+  ["Correlacionar com os dados clínicos", "Avaliar o que aparece no exame junto com os sintomas e o histórico da pessoa."],
 ];
 
 const MEDICAL_ONLY_TERMS = new Set(["Valor de referência", "Alterado"]);
 
 const DATE = /\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})\b/g;
+const SCHEDULE_ACTION = String.raw`(?:agendar(?:\s+(?:[ao]\s+)?(?:retorno|consulta))?|agendamento)`;
+const RETURN_ACTION = String.raw`(?:retorno|retornar)`;
+const DATE_QUALIFIER = String.raw`(?:\s+(?:(?:o\s+)?dia|(?:a\s+)?data\s+de))?[\s:]*`;
+const NEGATION = String.raw`n[aã]o\s+(?:deve\s+)?`;
+const MEDICAL_DATE_ACTIONS = [
+  ["Agendar até", new RegExp(String.raw`\b${SCHEDULE_ACTION}\s+ate${DATE_QUALIFIER}$`)],
+  ["Retorno até", new RegExp(String.raw`\b${RETURN_ACTION}\s+ate${DATE_QUALIFIER}$`)],
+  ["Prazo para retornar em", /\bprazo\s+(?:para|de)\s+(?:retorno|retornar)\s+em[\s:]*$/],
+  ["Retorno em", /\b(?:retorno|retornar)(?:\s+em[\s:]*|\s*:\s*)$/],
+];
+const HISTORICAL_RETURN = /\b(?:(?:ultimo|anterior)\s+retorno|retorno(?:\s+(?:medico|ambulatorial))?\s+(?:ultimo|anterior))(?:\s+em)?[\s:]*$/;
+const RELATIVE_RETURN = new RegExp(String.raw`\b(?<negated>${NEGATION})?(?:${RETURN_ACTION}|${SCHEDULE_ACTION})\s+(?:em|at[eé]|dentro de)\s+[1-9]\d*\s+(?:dias?(?:\s+(?:[uú]til|[uú]teis|corrido[s]?))?|semanas?|m[eê]s(?:es)?)\b(?:\s+(?:(?:a contar|a partir)\s+d[aeo]|ap[oó]s\s+[ao])\s+(?:alta|consulta|emiss[aã]o|exame)\b(?:\s*\(\s*${DATE.source}\s*\)|\s+em\s+${DATE.source})?)?`, "gi");
+const NEGATED_FIXED_RETURN = new RegExp(String.raw`\b${NEGATION}(?:${RETURN_ACTION}|${SCHEDULE_ACTION})\s+at[eé]${DATE_QUALIFIER}${DATE.source}`, "gi");
 const DEADLINE = /\b(prazo|data limite|vencimento|vence(?: em)?|pagar ate|defesa ate|recurso(?:\s+(?:a|na|para(?:\s+a)?))?\s+jari|recurso ate|responder ate|entregar ate|comparecer ate|validade|vigencia ate|retorno ate|nao receber apos|indicacao do condutor|fici ate|jari ate)\b/;
 const VENCIMENTO = /\b(vencimento|vence(?: em)?)\b/;
 const NON_DEADLINE = /\b(emissao|emitido em|data do documento|coleta|nascimento|realizacao|autuacao em|publicacao|assinatura|infracao em|data da infracao|leitura anterior|leitura atual|proxima leitura|periodo de referencia|referencia)\b/;
@@ -132,11 +165,14 @@ const VALIDITY_START = /\bvigencia\b\s*:?\s*(?:de\b)?$/;
 const RANGE_SEPARATOR = /^\s*(?:a|ate|[-–—])\s*$/;
 const dayNumber = (year, month, day) => Date.UTC(year, month - 1, day) / 86400000;
 
-function datesFrom(text, now) {
+function datesFrom(text, now, isMedical, excludedDates) {
   const today = dayNumber(now.getFullYear(), now.getMonth() + 1, now.getDate());
   const dates = new Map();
-  const lines = text.split(/\r?\n/);
+  const lines = text.split("\n");
+  let offset = 0;
   for (const [index, line] of lines.entries()) {
+    const lineOffset = offset;
+    offset += line.length + 1;
     const matches = [...line.matchAll(DATE)];
     let lastEnd = 0;
     let validityEnd;
@@ -146,26 +182,27 @@ function datesFrom(text, now) {
       const valid = new Date(epoch * 86400000);
       const prefix = line.slice(lastEnd, match.index).trim();
       lastEnd = match.index + match[0].length;
+      if (excludedDates.has(lineOffset + match.index)) continue;
       const previous = lines[index - 1]?.trim() ?? "";
       const context = normalize(prefix || (line.trimStart().startsWith(match[0]) && ![...previous.matchAll(DATE)].length ? previous : ""));
       const next = matches[position + 1];
       const startsValidity = Boolean(next) && VALIDITY_START.test(context) && RANGE_SEPARATOR.test(normalize(line.slice(lastEnd, next.index)));
       if (startsValidity) validityEnd = next.index;
       if (+y < 1900 || valid.getUTCMonth() + 1 !== +m || valid.getUTCDate() !== +d) continue;
-      const explicit = !startsValidity && (match.index === validityEnd || DEADLINE.test(context));
-      const isDueDate = explicit && VENCIMENTO.test(context);
-      const date = {
-        label: `${d.padStart(2, "0")}/${m.padStart(2, "0")}/${y}`,
-        days: epoch - today,
-        explicit,
-        isDueDate,
-        historical: !explicit && (startsValidity || NON_DEADLINE.test(context)),
-      };
-      const existing = dates.get(date.label);
-      if (!existing || explicit || (existing.historical && !date.historical)) dates.set(date.label, date);
+      const purpose = isMedical ? MEDICAL_DATE_ACTIONS.find(([, pattern]) => pattern.test(context))?.[0] : undefined;
+      if (isMedical && HISTORICAL_RETURN.test(context)) continue;
+      const explicit = !startsValidity && (match.index === validityEnd || DEADLINE.test(context) || Boolean(purpose));
+      const date = { label: `${d.padStart(2, "0")}/${m.padStart(2, "0")}/${y}`, days: epoch - today, explicit, historical: !explicit && (startsValidity || NON_DEADLINE.test(context)) };
+      date.isDueDate = explicit && VENCIMENTO.test(context);
+      if (explicit && purpose) date.purpose = purpose;
+      const key = formatDeadline(date);
+      const existing = dates.get(key);
+      if (!existing || explicit || (existing.historical && !date.historical)) dates.set(key, date);
     }
   }
-  return [...dates.values()].sort((a, b) => b.days - a.days);
+  const values = [...dates.values()];
+  const labeled = new Set(values.filter(({ purpose }) => purpose).map(({ label }) => label));
+  return values.filter(({ purpose, label }) => purpose || !labeled.has(label)).sort((a, b) => b.days - a.days);
 }
 
 function issuerFrom(text, doc) {
@@ -245,12 +282,28 @@ export function analyze(text, now = new Date()) {
     ?? documents.find(({ pattern }) => pattern.test(plain))
     ?? documents.find(({ weakPattern }) => weakPattern?.test(plain))
     ?? fallback;
-  const dates = datesFrom(text, now);
+  const isMedical = Boolean(doc.medicalSubject);
+  const relativeMatches = isMedical ? [...text.matchAll(RELATIVE_RETURN)] : [];
+  const negatedFixed = isMedical ? [...text.matchAll(NEGATED_FIXED_RETURN)] : [];
+  const relativeDeadlines = [...new Set(relativeMatches.filter(({ groups }) => !groups.negated).map(([label]) => label.replace(/\s+/g, " ")))];
+  const negated = [...negatedFixed, ...relativeMatches.filter(({ groups }) => groups.negated)].sort((a, b) => a.index - b.index);
+  const medicalInstructions = [...new Set(negated.map((match) => {
+    const tail = text.slice(match.index + match[0].length).match(/^[^.!?;\r\n]*(?:[.!?])?/)[0];
+    return (match[0] + tail).replace(/\s+/g, " ").trim();
+  }))];
+  const excludedDates = new Set([...relativeMatches, ...negatedFixed].flatMap((instruction) =>
+    [...instruction[0].matchAll(DATE)].map((date) => instruction.index + date.index)));
+  const dates = datesFrom(text, now, isMedical, excludedDates);
   const explicit = dates.filter((date) => date.explicit);
-  const upcoming = explicit.filter((date) => date.days >= 0).sort((a, b) => a.days - b.days);
-  const past = explicit.filter((date) => date.days < 0).sort((a, b) => b.days - a.days);
-  const deadline = upcoming[0] ?? past[0] ?? null;
-  const otherDeadlines = [...upcoming.slice(1), ...(upcoming.length ? past : past.slice(1))];
+  let ordered;
+  if (isMedical) {
+    ordered = explicit.sort((a, b) => Number(isReturnAppointment(a)) - Number(isReturnAppointment(b)) || a.days - b.days);
+  } else {
+    const upcoming = explicit.filter((date) => date.days >= 0).sort((a, b) => a.days - b.days);
+    const past = explicit.filter((date) => date.days < 0).sort((a, b) => b.days - a.days);
+    ordered = [...upcoming, ...past];
+  }
+  const [deadline = null, ...otherDeadlines] = ordered;
   const earlierDeadlines = otherDeadlines;
   const candidate = dates.find((date) => !date.historical) ?? null;
   const issuer = issuerFrom(text, doc);
@@ -267,7 +320,6 @@ export function analyze(text, now = new Date()) {
     ["Valores no texto", amounts.join(" · ")],
     ["Linha digitável", barcode], ["CPF", cpf ? "***.***.***-**" : ""], ["CNPJ", cnpj ? "**.***.***/****-**" : ""],
   ].filter(([, value]) => value);
-  const isMedical = doc.name === "Exame médico";
   const terms = glossary.filter(([term]) => {
     if (MEDICAL_ONLY_TERMS.has(term) && !isMedical) return false;
     const normalized = normalize(term);
@@ -293,6 +345,8 @@ export function analyze(text, now = new Date()) {
     deadline,
     otherDeadlines,
     earlierDeadlines,
+    relativeDeadlines,
+    medicalInstructions,
     candidate,
     issuer,
     reference,
@@ -311,15 +365,26 @@ export function maskTaxIds(text, { preserveBarePhone = false } = {}) {
     : masked.replace(/(?<!\d)\d{11}(?!\d)/g, HIDDEN_TAX_ID);
 }
 
+export function formatDeadline({ purpose, label }) {
+  return purpose ? `${purpose} ${label}` : label;
+}
+
+const isReturnAppointment = ({ purpose }) => purpose === "Retorno em";
+
+export function isOverdueDeadline(date) {
+  return date.days < 0 && !isReturnAppointment(date);
+}
+
 export function whatsappMessages(result, name, details) {
-  const { doc, issuer, reference, primaryAmount, deadline, flags = {} } = result;
-  const isMedical = doc.name === "Exame médico";
+  const { doc, issuer, reference, primaryAmount, deadline, otherDeadlines, relativeDeadlines, medicalInstructions, flags = {} } = result;
+  const isMedical = Boolean(doc.medicalSubject);
   const isTraffic = doc.name === "Multa de trânsito";
   const isUtility = doc.name === "Conta de consumo";
   const isBoleto = doc.name === "Boleto ou cobrança";
   const opening = name.trim() ? `Olá, meu nome é ${maskTaxIds(name.trim())}.` : "Olá!";
+  const dates = deadline && isMedical ? [deadline, ...otherDeadlines] : [];
   const docLabel = isMedical
-    ? "um laudo de exame"
+    ? doc.medicalSubject
     : isTraffic
       ? "uma notificação de trânsito"
       : isUtility
@@ -332,16 +397,21 @@ export function whatsappMessages(result, name, details) {
     : "";
   const subject = maskTaxIds([
     `Escrevo sobre ${docLabel}.`,
-    issuer ? `Emissor: ${issuer}.` : "",
+    !isMedical && issuer ? `Emissor: ${issuer}.` : "",
     !isMedical && reference ? `Referência: ${reference}.` : "",
     !isMedical && primaryAmount ? `Valor informado: ${primaryAmount}.` : "",
-    dateLabel,
+    !isMedical ? dateLabel : "",
+    ...dates.map((date) => {
+      const instruction = date.purpose ? formatDeadline(date) : `Data indicada no documento: ${date.label}`;
+      return `${instruction}.${isMedical && isOverdueDeadline(date) ? " Prazo vencido." : ""}`;
+    }),
+    ...relativeDeadlines.map((label) => `Orientação de prazo: ${label}.`),
   ].filter(Boolean).join(" "));
   const extra = maskTaxIds(details.trim(), { preserveBarePhone: true });
 
   let contest;
   if (isMedical) {
-    contest = "Gostaria de solicitar a revisão de uma informação do laudo. Podem me informar o canal seguro para solicitar a correção e os próximos passos?";
+    contest = "Gostaria de pedir a revisão de uma informação do documento. Podem indicar um canal seguro e explicar como solicitar a correção?";
   } else if (isTraffic) {
     contest = "Gostaria de contestar esta autuação/penalidade. Podem confirmar o canal oficial para protocolo de defesa prévia ou recurso à JARI, a lista de documentos exigidos e o prazo limite? Peço também o número do protocolo deste atendimento.";
   } else if (isUtility) {
@@ -371,13 +441,17 @@ export function whatsappMessages(result, name, details) {
   } else {
     contest = "Gostaria de registrar minha contestação. Podem informar o motivo e o detalhamento, o canal oficial para revisão e o prazo para enviar os comprovantes? Peço também o número do protocolo.";
   }
+  const returnQuestion = medicalInstructions.length
+    ? "Podem confirmar a orientação sobre quando devo marcar o retorno?"
+    : deadline || relativeDeadlines.length || doc.name === "Pedido de retorno"
+      ? "Podem confirmar o prazo e como agendar o retorno?"
+      : "Podem confirmar como posso conversar com a equipe sobre o resultado e se preciso agendar um retorno?";
   const reply = isMedical
-    ? "Podem confirmar se preciso agendar um retorno e como devo proceder? Se for necessário compartilhar o laudo, por favor indiquem um canal seguro."
+    ? `${returnQuestion} Se for necessário compartilhar o documento, por favor indiquem um canal seguro.`
     : isTraffic
       ? "Podem confirmar qual é o canal oficial para consultar os detalhes desta notificação, verificar descontos ou indicar condutor e qual é o prazo exato?"
       : isUtility || isBoleto
         ? "Podem confirmar os detalhes desta cobrança, enviar a 2ª via oficial atualizada (se aplicável) e informar o número do protocolo de atendimento?"
         : "Podem confirmar o que preciso fazer, por qual canal e em que prazo? Se for necessário enviar documentos, por favor me digam quais.";
-
   return [contest, reply].map((message) => [opening, subject, extra, message, "Agradeço pela ajuda."].filter(Boolean).join("\n\n"));
 }
