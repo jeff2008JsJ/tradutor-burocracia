@@ -1,6 +1,6 @@
 import { analyze, exampleText, formalLetter, formatDeadline, isOverdueDeadline, maskTaxIds, whatsappMessages } from "./analysis.js";
 import { monetization } from "./monetization.config.js";
-import { canTranslate, matchesUnlockCode, remainingTranslations, unlockedKey, usageKey } from "./monetization.js";
+import { canTranslate, matchesUnlockCode, receiptWhatsAppUrl, remainingTranslations, unlockedKey, usageKey } from "./monetization.js";
 import { processPhoto } from "./photo.js";
 import "./style.css";
 
@@ -323,8 +323,9 @@ if (pixKey) {
   byId("pix-name").textContent = pixName ? `Recebedor: ${pixName}` : "";
   byId("pix-name").hidden = !pixName;
 }
-if (contactWhatsApp) {
-  contact.href = `https://wa.me/${contactWhatsApp.replace(/\D/g, "")}`;
+const contactUrl = receiptWhatsAppUrl(contactWhatsApp);
+if (contactUrl) {
+  contact.href = contactUrl;
   contact.hidden = false;
   byId("payment-contact-fallback").hidden = true;
 }
