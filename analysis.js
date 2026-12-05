@@ -13,7 +13,10 @@ export function exampleText(now = new Date()) {
 const normalize = (text) => text.normalize("NFD").replace(/\p{Mark}/gu, "").toLowerCase();
 const INSS_HEADER = /^(?:inss\b|instituto nacional do seguro social\b|(?:notificacao|comunicado|carta|intimacao)\b.*\b(?:inss|instituto nacional do seguro social)\b)/;
 const FORMATTED_CPF = /(?<!\d)(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{3}[ \t\u00a0]+\d{3}[ \t\u00a0]+\d{3}[ \t\u00a0]+\d{2})(?!\d)/;
-const LABELED_CPF = /(\bcpf(?=[^\d\r\n\u2028\u2029]*(?:(?:\r\n|[\r\n\u2028\u2029])[^\d\r\n\u2028\u2029]*)?\d)\s*(?::\s*)?(?:n(?:[º°]|o\.|[úu]mero)\s*(?::\s*)?)?)\d{11}(?!\d)/i;
+const CPF_INLINE_SPACE = String.raw`[^\S\r\n\u2028\u2029]*`;
+const CPF_WRAPPED_LINE = String.raw`(?:\r\n|[\r\n\u2028\u2029])${CPF_INLINE_SPACE}`;
+const CPF_GAP = `${CPF_INLINE_SPACE}(?:(?::${CPF_INLINE_SPACE})?(?:${CPF_WRAPPED_LINE})?|${CPF_WRAPPED_LINE}:${CPF_INLINE_SPACE})`;
+const LABELED_CPF = new RegExp(String.raw`(\bcpf${CPF_GAP}(?:n(?:[º°]|o\.|[úu]mero)${CPF_GAP})?)\d{11}(?!\d)`, "i");
 const HIDDEN_TAX_ID = "[documento oculto]";
 
 const documents = [
