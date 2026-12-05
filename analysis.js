@@ -11,6 +11,10 @@ export function exampleText(now = new Date()) {
 }
 
 const normalize = (text) => text.normalize("NFD").replace(/\p{Mark}/gu, "").toLowerCase();
+const INSS_HEADER = /^(?:inss\b|instituto nacional do seguro social\b|(?:notificacao|comunicado|carta|intimacao)\b.*\b(?:inss|instituto nacional do seguro social)\b)/;
+const FORMATTED_CPF = /(?<!\d)(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{3}[ \t\u00a0]+\d{3}[ \t\u00a0]+\d{3}[ \t\u00a0]+\d{2})(?!\d)/;
+const LABELED_CPF = /(\bcpf[ \t]*:?[ \t]*)\d{11}(?!\d)/i;
+const HIDDEN_TAX_ID = "[documento oculto]";
 
 const documents = [
   {
@@ -27,7 +31,9 @@ const documents = [
   },
   {
     name: "Contrato",
-    pattern: /\b(contrato|contratante|contratada|clausula|vigencia|rescisao)\b/,
+    titlePattern: /^contrato\b/,
+    pattern: /\b(contratante|contratada|clausula|rescisao)\b/,
+    weakPattern: /\b(contrato|vigencia)\b/,
     summary: "Este documento parece registrar um acordo. Ele pode indicar o que cada parte precisa cumprir, por quanto tempo e em que condições.",
     steps: ["Confira valores, obrigações, duração e regras de cancelamento antes de aceitar ou assinar.", "Peça por escrito a explicação de qualquer cláusula que não esteja clara."],
   },
@@ -39,13 +45,16 @@ const documents = [
   },
   {
     name: "Boleto ou cobrança",
-    pattern: /\b(boleto|linha digitavel|fatura|cobranca|inadimplencia|negativacao|beneficiario)\b/,
+    pattern: /\b(boleto|linha digitavel|cobranca|inadimplencia|negativacao|fatura\s+(?:(?:de|do)\s+)?cartao)\b/,
+    weakPattern: /\b(fatura|beneficiario)\b/,
     summary: "Este documento parece pedir um pagamento. Não use o código ou link antes de confirmar de onde veio a cobrança.",
     steps: ["Abra o canal oficial da empresa por conta própria e confirme o beneficiário e o valor.", "Se não reconhecer a cobrança, peça o detalhamento e guarde o protocolo antes de pagar."],
   },
   {
     name: "Carta ou notificação",
-    pattern: /\b(notificacao|comunicado|intimacao|exigencia|inss|previdencia|beneficio|instituicao financeira)\b/,
+    titlePattern: INSS_HEADER,
+    pattern: /\b(notificacao|comunicado|intimacao|exigencia|inss|instituto nacional do seguro social|previdencia|beneficio)\b/,
+    weakPattern: /\binstituicao financeira\b/,
     summary: "Este documento parece comunicar uma decisão ou solicitar uma resposta. Ele não significa necessariamente que você precisa pagar algo.",
     steps: ["Confirme o remetente pelo site ou telefone oficial, sem usar links do documento se houver dúvida.", "Confira se estão pedindo documentos ou uma resposta e guarde o comprovante de envio."],
   },
@@ -104,6 +113,8 @@ const glossary = [
 const DATE = /\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})\b/g;
 const DEADLINE = /\b(prazo|data limite|vencimento|vence|pagar ate|defesa ate|responder ate|entregar ate|comparecer ate|validade|vigencia ate|retorno ate)\b/;
 const NON_DEADLINE = /\b(emissao|coleta|nascimento|realizacao|autuacao em|publicacao|assinatura|infracao em)\b/;
+const VALIDITY_START = /\bvigencia\b\s*:?\s*(?:de\b)?$/;
+const RANGE_SEPARATOR = /^\s*(?:a|ate|[-–—])\s*$/;
 const dayNumber = (year, month, day) => Date.UTC(year, month - 1, day) / 86400000;
 
 function datesFrom(text, now) {
@@ -111,18 +122,23 @@ function datesFrom(text, now) {
   const dates = new Map();
   const lines = text.split(/\r?\n/);
   for (const [index, line] of lines.entries()) {
+    const matches = [...line.matchAll(DATE)];
     let lastEnd = 0;
-    for (const match of line.matchAll(DATE)) {
+    let validityEnd;
+    for (const [position, match] of matches.entries()) {
       const [, d, m, y] = match;
       const epoch = dayNumber(+y, +m, +d);
       const valid = new Date(epoch * 86400000);
       const prefix = line.slice(lastEnd, match.index).trim();
       lastEnd = match.index + match[0].length;
-      if (+y < 1900 || valid.getUTCMonth() + 1 !== +m || valid.getUTCDate() !== +d) continue;
       const previous = lines[index - 1]?.trim() ?? "";
       const context = normalize(prefix || (line.trimStart().startsWith(match[0]) && ![...previous.matchAll(DATE)].length ? previous : ""));
-      const explicit = DEADLINE.test(context);
-      const date = { label: `${d.padStart(2, "0")}/${m.padStart(2, "0")}/${y}`, days: epoch - today, explicit, historical: !explicit && NON_DEADLINE.test(context) };
+      const next = matches[position + 1];
+      const startsValidity = Boolean(next) && VALIDITY_START.test(context) && RANGE_SEPARATOR.test(normalize(line.slice(lastEnd, next.index)));
+      if (startsValidity) validityEnd = next.index;
+      if (+y < 1900 || valid.getUTCMonth() + 1 !== +m || valid.getUTCDate() !== +d) continue;
+      const explicit = !startsValidity && (match.index === validityEnd || DEADLINE.test(context));
+      const date = { label: `${d.padStart(2, "0")}/${m.padStart(2, "0")}/${y}`, days: epoch - today, explicit, historical: !explicit && (startsValidity || NON_DEADLINE.test(context)) };
       const existing = dates.get(date.label);
       if (!existing || explicit || (existing.historical && !date.historical)) dates.set(date.label, date);
     }
@@ -130,22 +146,32 @@ function datesFrom(text, now) {
   return [...dates.values()].sort((a, b) => b.days - a.days);
 }
 
-function issuerFrom(text) {
-  return text.match(/^(?:empresa|concession[aá]ria|[oó]rg[aã]o(?: autuador)?|emissor|emitente|laborat[oó]rio|benefici[aá]rio)\s*:[ \t]*([^\r\n]{2,100})/im)?.[1].trim();
+function issuerFrom(text, doc) {
+  const labeled = text.match(/^[ \t]*(?:empresa|concession[aá]ria|[oó]rg[aã]o(?: autuador)?|emissor|emitente|laborat[oó]rio)[ \t]*:[ \t]*([^\r\n]{2,100})/im)?.[1].trim();
+  if (labeled) return labeled;
+  if (doc.name === "Carta ou notificação") {
+    const headers = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).slice(0, 3);
+    if (headers.some((header) => INSS_HEADER.test(normalize(header)))) return "INSS";
+  }
 }
 
 export function analyze(text, now = new Date()) {
   const plain = normalize(text);
-  const doc = documents.find(({ pattern }) => pattern.test(plain)) ?? fallback;
+  const title = plain.trimStart().split(/\r?\n/, 1)[0];
+  const doc = documents.find(({ pattern, titlePattern }) => (titlePattern ?? pattern).test(title))
+    ?? documents.find(({ pattern }) => pattern.test(plain))
+    ?? documents.find(({ weakPattern }) => weakPattern?.test(plain))
+    ?? fallback;
   const dates = datesFrom(text, now);
   const explicit = dates.filter((date) => date.explicit);
   const deadline = explicit[0] ?? null;
   const earlierDeadlines = explicit.slice(1).reverse();
   const candidate = dates.find((date) => !date.historical) ?? null;
-  const issuer = issuerFrom(text);
+  const issuer = issuerFrom(text, doc);
   const reference = text.match(/\b(?:protocolo|auto de infra[çc][ãa]o)(?:[ \t]+(?:n[úu]mero|n[.º°o]+))?[ \t]*[:#-]?[ \t]*([a-z0-9./-]*\d[a-z0-9./-]*)/i)?.[1];
-  const amounts = [...new Set([...text.matchAll(/R\$\s*\d+(?:\.\d{3})*(?:,\d{2})?(?!\d)/g)].map(([value]) => value.replace(/^R\$\s*/, "R$ ")))];
-  const cpf = /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\bcpf[ \t]*:?[ \t]*\d{11}\b/i.test(text);
+  const amountMatches = text.matchAll(/([-−])?R\$\s*([-−])?(\d+(?:\.\d{3})*(?:,\d{2})?)(?!\d)/g);
+  const amounts = [...new Set([...amountMatches].map(([, before, after, value]) => `${before || after ? "-" : ""}R$ ${value}`))];
+  const cpf = FORMATTED_CPF.test(text) || LABELED_CPF.test(text);
   const cnpj = /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b|\bcnpj[ \t]*:?[ \t]*\d{14}\b/i.test(text);
   const barcode = text.match(/\b\d{5}\.\d{5}\s+\d{5}\.\d{6}\s+\d{5}\.\d{6}\s+\d\s+\d{14}\b|\b(?:\d{11}[- ]?\d\s+){3}\d{11}[- ]?\d\b|\b\d{47,48}\b/)?.[0]?.replace(/\s+/g, " ");
   const fields = [
@@ -160,18 +186,27 @@ export function analyze(text, now = new Date()) {
   return { doc, fields, terms, deadline, earlierDeadlines, candidate, issuer, reference, amounts };
 }
 
+export function maskTaxIds(text, { preserveBarePhone = false } = {}) {
+  const masked = text
+    .replaceAll(new RegExp(FORMATTED_CPF, "g"), HIDDEN_TAX_ID)
+    .replace(/(?<!\d)(?:\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{14})(?!\d)/g, HIDDEN_TAX_ID);
+  return preserveBarePhone
+    ? masked.replaceAll(new RegExp(LABELED_CPF, "gi"), `$1${HIDDEN_TAX_ID}`)
+    : masked.replace(/(?<!\d)\d{11}(?!\d)/g, HIDDEN_TAX_ID);
+}
+
 export function whatsappMessages(result, name, details) {
   const { doc, issuer, reference, amounts, deadline } = result;
   const isMedical = doc.name === "Exame médico";
-  const opening = name.trim() ? `Olá, meu nome é ${name.trim()}.` : "Olá!";
-  const subject = [
+  const opening = name.trim() ? `Olá, meu nome é ${maskTaxIds(name.trim())}.` : "Olá!";
+  const subject = maskTaxIds([
     `Escrevo sobre ${isMedical ? "um laudo de exame" : "um documento que recebi"}.`,
     issuer ? `Emissor: ${issuer}.` : "",
     !isMedical && reference ? `Referência: ${reference}.` : "",
     !isMedical && amounts.length === 1 ? `Valor informado: ${amounts[0]}.` : "",
     deadline ? `Data indicada no documento: ${deadline.label}.` : "",
-  ].filter(Boolean).join(" ");
-  const extra = details.trim();
+  ].filter(Boolean).join(" "));
+  const extra = maskTaxIds(details.trim(), { preserveBarePhone: true });
   const contest = isMedical
     ? "Gostaria de solicitar a revisão de uma informação do laudo. Podem me informar o canal seguro para solicitar a correção e os próximos passos?"
     : "Gostaria de registrar minha contestação. Podem informar o motivo e o detalhamento, o canal oficial para revisão e o prazo para enviar os comprovantes? Peço também o número do protocolo.";
