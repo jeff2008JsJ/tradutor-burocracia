@@ -93,6 +93,11 @@ test("reads spaced minus signs after R$ or a Unicode minus before it", () => {
   assert.deepEqual(result.amounts, ["-R$ 50,00", "-R$ 25,00", "-R$ 10,00", "R$ 150,00"]);
 });
 
+test("does not borrow list dashes from the line after a currency symbol", () => {
+  const result = analyze("Valores em R$\n- 150,00\nOutros valores em R$\r\n- 25,00\nTotal: R$\n175,00\nAjuste: R$ \t- 10,00", today);
+  assert.deepEqual(result.amounts, ["R$ 175,00", "-R$ 10,00"]);
+});
+
 test("recognizes monetary amounts after a nonbreaking space or OCR line break", () => {
   const result = analyze("Boleto\nR$\u00a050,00\nR$\n60,00\nR$\u00a0-25,10", today);
   assert.deepEqual(result.amounts, ["R$ 50,00", "R$ 60,00", "-R$ 25,10"]);
@@ -259,4 +264,14 @@ test("redacts bare CPFs after number labels or whitespace, including line breaks
     assert.equal(Object.fromEntries(analyze(cpf, today).fields).CPF, "***.***.***-**");
   }
   assert.equal(maskTaxIds("Telefone:\n11912345678", { preserveBarePhone: true }), "Telefone:\n11912345678");
+});
+
+test("keeps phone numbers separated from CPF labels by blank lines or other text", () => {
+  const options = { preserveBarePhone: true };
+  for (const text of ["Mencione CPF\n\n11987654321", "CPF nº:\r\n \t\r\n11987654321", "CPF:\nContato: 11987654321", "CPF\nnº\n11987654321"]) {
+    assert.equal(maskTaxIds(text, options), text);
+    assert.equal(Object.fromEntries(analyze(text, today).fields).CPF, undefined);
+  }
+  assert.equal(maskTaxIds("CPF\r\nnº 12345678909", options), "CPF\r\nnº [documento oculto]");
+  assert.equal(maskTaxIds("CPF:\n12345678909", options), "CPF:\n[documento oculto]");
 });
