@@ -1,0 +1,16 @@
+{
+  "name": "Descomplica — Tradutor de burocracia por foto",
+  "short_name": "Descomplica",
+  "description": "Entenda documentos em português simples.",
+  "lang": "pt-BR",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f7ed",
+  "theme_color": "#f5f7ed",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
