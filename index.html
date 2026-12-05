@@ -76,9 +76,14 @@
         <div><h2 id="results-title" tabindex="-1">Seu documento em português simples</h2><p>Leitura automática: compare as informações com o original.</p></div>
       </div>
       <div class="card overview"><span class="type" id="doc-type"></span><p id="summary"></p></div>
+      <article class="card alerts" id="alerts-card" hidden aria-labelledby="alerts-title">
+        <p class="eyebrow"><span></span> PONTOS DE ATENÇÃO</p>
+        <h3 id="alerts-title">O que merece revisão antes de pagar</h3>
+        <ul id="alerts"></ul>
+      </article>
       <div class="result-grid">
         <article class="card today"><p class="eyebrow"><span></span> PRÓXIMOS PASSOS</p><h3>O que fazer hoje</h3><ol id="steps"></ol></article>
-        <article class="card deadline"><p class="eyebrow"><span></span> FIQUE DE OLHO</p><h3>Prazo que você não pode perder</h3><p class="date" id="deadline-date"></p><p id="deadline-note"></p><ul id="other-deadlines" hidden></ul></article>
+        <article class="card deadline" id="deadline-card"><p class="eyebrow"><span></span> FIQUE DE OLHO</p><h3>Prazo que você não pode perder</h3><p class="date" id="deadline-date"></p><p id="deadline-note"></p><ul id="other-deadlines" hidden></ul></article>
       </div>
       <div class="result-grid extra-results">
         <article class="card info" id="fields-card"><h3>Dados encontrados</h3><dl id="fields"></dl></article>
@@ -97,13 +102,13 @@
         <div class="result-grid message-grid">
           <article>
             <label for="contest-text">Contestação</label>
-            <textarea id="contest-text" rows="8"></textarea>
+            <textarea id="contest-text" rows="10"></textarea>
             <div class="message-actions"><button type="button" class="button secondary" id="contest-copy">Copiar</button><a class="button primary" id="contest-link" target="_blank" rel="noopener noreferrer">Abrir no WhatsApp</a></div>
             <p class="status" id="contest-status" role="status"></p>
           </article>
           <article>
             <label for="reply-text">Resposta</label>
-            <textarea id="reply-text" rows="8"></textarea>
+            <textarea id="reply-text" rows="10"></textarea>
             <div class="message-actions"><button type="button" class="button secondary" id="reply-copy">Copiar</button><a class="button primary" id="reply-link" target="_blank" rel="noopener noreferrer">Abrir no WhatsApp</a></div>
             <p class="status" id="reply-status" role="status"></p>
           </article>

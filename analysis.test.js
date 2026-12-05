@@ -55,12 +55,111 @@ test("includes confirmed details and omits identity numbers and payment codes fr
   assert.equal(Object.fromEntries(result.fields).CNPJ, "**.***.***/****-**");
   assert.match(Object.fromEntries(result.fields)["Linha digitável"], /^00190/);
   const messages = whatsappMessages(result, "Jefferson", "Não reconheço este valor.");
-  assert.match(messages[0], /contestação/);
-  assert.match(messages[1], /confirmar o que preciso fazer/);
+  assert.match(messages[0], /contestar/);
+  assert.match(messages[1], /confirmar os detalhes/);
   for (const message of messages) {
     assert.match(message, /Jefferson/);
     assert.match(message, /Não reconheço/);
     assert.match(message, /EX-20481/);
     assert.doesNotMatch(message, /123\.456|345\.678\/|00190/);
   }
+});
+
+test("prioritizes the soonest upcoming deadline on a traffic fine and keeps later JARI deadline", () => {
+  const fine = `DETRAN-SP
+NOTIFICAÇÃO DE PENALIDADE DE MULTA
+Órgão autuador: DETRAN-SP
+AIT nº: A01-984321-7
+Data da infração: 18/04/2026
+Valor original da multa: R$ 130,16
+Valor com 20% de desconto: R$ 104,13
+Vencimento / Data limite para pagamento com desconto: 19/05/2026
+Prazo limite para recurso à JARI: 02/06/2026`;
+  const result = analyze(fine, today);
+  assert.equal(result.doc.name, "Multa de trânsito");
+  assert.equal(result.reference, "A01-984321-7");
+  assert.equal(result.primaryAmount, "R$ 130,16");
+  assert.equal(result.deadline.label, "19/05/2026");
+  assert.equal(result.deadline.days, 7);
+  assert.deepEqual(result.otherDeadlines.map(({ label, days }) => ({ label, days })), [{ label: "02/06/2026", days: 21 }]);
+  assert.ok(result.doc.steps.some((step) => /JARI/.test(step)));
+  const [contest] = whatsappMessages(result, "Maria", "");
+  assert.match(contest, /A01-984321-7/);
+  assert.match(contest, /R\$ 130,16/);
+  assert.match(contest, /Vencimento: 19\/05\/2026/);
+  assert.match(contest, /JARI/);
+});
+
+test("classifies PRF/CTB traffic fines without literal 'multa de trânsito' phrase", () => {
+  const prf = `POLÍCIA RODOVIÁRIA FEDERAL - PRF
+NOTIFICAÇÃO DE PENALIDADE - INFRAÇÃO CTB
+AIT: PRF-2026-88412
+Infração em: 01/05/2026
+Data limite para indicação do condutor (FICI): 09/05/2026
+Prazo para recurso JARI: 25/05/2026
+Valor da penalidade: R$ 293,47`;
+  const result = analyze(prf, today);
+  assert.equal(result.doc.name, "Multa de trânsito");
+  assert.equal(result.reference, "PRF-2026-88412");
+  assert.equal(result.deadline.label, "25/05/2026");
+  assert.deepEqual(result.otherDeadlines.map(({ days }) => days), [-3]);
+});
+
+test("flags overdue boleto with abusive late fee (>2%) and SPC/Serasa warning", () => {
+  const boleto = `BANCO ITAÚ - 341-7
+34191.79001 01043.510047 91020.150008 4 98760000019989
+Beneficiário: ACME Serviços Ltda
+CNPJ: 12.345.678/0001-90
+Data do documento: 01/04/2026
+Vencimento: 02/05/2026
+Nosso Número: 00001234567-8
+Valor do documento: R$ 149,90
+Instruções: Após vencimento cobrar multa de 10% (R$ 14,99) e juros de mora de R$ 3,50 ao dia.
+Valor cobrado atualizado: R$ 199,89
+Sujeito a negativação no SPC/Serasa e protesto em cartório.`;
+  const result = analyze(boleto, today);
+  assert.equal(result.doc.name, "Boleto ou cobrança");
+  assert.equal(result.deadline.label, "02/05/2026");
+  assert.equal(result.deadline.days, -10);
+  assert.equal(result.reference, "00001234567-8");
+  assert.equal(result.primaryAmount, "R$ 199,89");
+  assert.ok(result.alerts.some((alert) => /vencida/i.test(alert)));
+  assert.ok(result.alerts.some((alert) => /10%.*2%/.test(alert)));
+  assert.ok(result.alerts.some((alert) => /SPC\/Serasa/i.test(alert)));
+  const [contest] = whatsappMessages(result, "Carlos", "");
+  assert.match(contest, /R\$ 199,89/);
+  assert.match(contest, /00001234567-8/);
+  assert.match(contest, /10%.*2%/);
+  assert.match(contest, /negativação ou protesto/);
+  assert.doesNotMatch(contest, /34191|12\.345\.678/);
+});
+
+test("classifies telecom bill with 'Contrato:' header as utility bill and avoids medical glossary false positives", () => {
+  const telecom = `CLARO S.A. - TELEFONIA MÓVEL E BANDA LARGA
+FATURA MENSAL
+Operadora: Claro S.A.
+Contrato: 99887766
+Nº da Fatura: 2026-11987432
+Período de referência: 01/04/2026 a 30/04/2026
+Emissão: 01/05/2026
+Vencimento: 18/05/2026
+Total a pagar: R$ 219,80
+Plano Pós-Pago 30GB: R$ 119,90
+Serviços Digitais / SVA (Clube Apps): R$ 49,90
+Cobrança avulsa: R$ 50,00`;
+  const result = analyze(telecom, today);
+  assert.equal(result.doc.name, "Conta de consumo");
+  assert.equal(result.issuer, "Claro S.A.");
+  assert.equal(result.reference, "2026-11987432");
+  assert.equal(result.primaryAmount, "R$ 219,80");
+  assert.equal(result.deadline.label, "18/05/2026");
+  assert.ok(result.alerts.some((alert) => /SVA|terceiros/i.test(alert)));
+  assert.ok(result.doc.steps.some((step) => /Anatel/.test(step)));
+  assert.ok(!result.terms.some(([term]) => term === "Valor de referência"));
+  assert.ok(result.terms.some(([term]) => term === "SVA"));
+  const [contest] = whatsappMessages(result, "Ana", "");
+  assert.match(contest, /Claro S\.A\./);
+  assert.match(contest, /2026-11987432/);
+  assert.match(contest, /R\$ 219,80/);
+  assert.match(contest, /cancelamento imediato e o estorno/);
 });
