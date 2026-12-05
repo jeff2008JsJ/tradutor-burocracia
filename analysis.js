@@ -160,6 +160,10 @@ export function analyze(text, now = new Date()) {
   return { doc, fields, terms, deadline, earlierDeadlines, candidate, issuer, reference, amounts };
 }
 
+export function maskTaxIds(text) {
+  return text.replace(/(?<!\d)(?:\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{3}\.\d{3}\.\d{3}-\d{2}|\d{14}|\d{11})(?!\d)/g, "[documento oculto]");
+}
+
 export function whatsappMessages(result, name, details) {
   const { doc, issuer, reference, amounts, deadline } = result;
   const isMedical = doc.name === "Exame médico";
@@ -177,5 +181,5 @@ export function whatsappMessages(result, name, details) {
   const reply = isMedical
     ? "Podem confirmar se preciso agendar um retorno e como devo proceder? Se for necessário compartilhar o laudo, por favor indiquem um canal seguro."
     : "Podem confirmar o que preciso fazer, por qual canal e em que prazo? Se for necessário enviar documentos, por favor me digam quais.";
-  return [contest, reply].map((message) => [opening, subject, extra, message, "Agradeço pela ajuda."].filter(Boolean).join("\n\n"));
+  return [contest, reply].map((message) => maskTaxIds([opening, subject, extra, message, "Agradeço pela ajuda."].filter(Boolean).join("\n\n")));
 }
