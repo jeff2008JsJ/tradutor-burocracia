@@ -86,6 +86,11 @@ test("treats a spaced dash before R$ as a list marker, not a minus sign", () => 
   assert.deepEqual(result.amounts, ["R$ 150,00", "-R$ 25,00", "-R$ 12,75"]);
 });
 
+test("reads spaced minus signs after R$ or a Unicode minus before it", () => {
+  const result = analyze("Boleto\nR$ - 50,00\n− R$ 25,00\n−R$ 10,00\n- R$ 150,00", today);
+  assert.deepEqual(result.amounts, ["-R$ 50,00", "-R$ 25,00", "-R$ 10,00", "R$ 150,00"]);
+});
+
 test("recognizes monetary amounts after a nonbreaking space or OCR line break", () => {
   const result = analyze("Boleto\nR$\u00a050,00\nR$\n60,00\nR$\u00a0-25,10", today);
   assert.deepEqual(result.amounts, ["R$ 50,00", "R$ 60,00", "-R$ 25,10"]);
