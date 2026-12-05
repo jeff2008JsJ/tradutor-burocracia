@@ -136,6 +136,18 @@ test("recognizes common wording between a scheduling cutoff and its date", () =>
   }
 });
 
+test("does not surface historical return labels or past appointments as deadlines", () => {
+  const history = "Último retorno: 08/05/2026\nRetorno anterior: 18/05/2026\nRetorno em 10/05/2026";
+  const withoutDeadline = analyze(`Guia de retorno\n${history}`, today);
+  assert.equal(withoutDeadline.deadline, null);
+  assert.equal(withoutDeadline.candidate, null);
+
+  const result = analyze(`Guia de retorno\n${history}\nAgendar até 22/05/2026\nRetorno: 10/06/2026`, today);
+  assert.equal(formatDeadline(result.deadline), "Agendar até 22/05/2026");
+  assert.deepEqual(result.earlierDeadlines.map(formatDeadline), ["Retorno em 10/06/2026"]);
+  assert.doesNotMatch(whatsappMessages(result, "", "")[1], /(?:08|10|18)\/05\/2026/);
+});
+
 test("recognizes common document types and falls back on unknown text", () => {
   for (const [text, type] of [
     ["Conta de água", "Conta de consumo"], ["Contrato de locação", "Contrato"],

@@ -137,6 +137,7 @@ const MEDICAL_DATE_ACTIONS = [
   ["Retorno até", /\b(?:retorno|retornar)\s+ate(?:\s+(?:(?:o\s+)?dia|(?:a\s+)?data\s+de))?[\s:]*$/],
   ["Retorno em", /\b(?:retorno|retornar)(?:\s+em[\s:]*|\s*:\s*)$/],
 ];
+const HISTORICAL_RETURN = /\b(?:(?:ultimo|anterior)\s+retorno|retorno(?:\s+(?:medico|ambulatorial))?\s+(?:ultimo|anterior))\b/;
 const RELATIVE_RETURN = new RegExp(String.raw`\b(?:retorno|retornar|agendar(?:\s+(?:o\s+)?(?:retorno|consulta))?)\s+(?:em|at[eé]|dentro de)\s+[1-9]\d*\s+(?:dias?(?:\s+(?:[uú]til|[uú]teis|corrido[s]?))?|semanas?|m[eê]s(?:es)?)\b(?:\s+(?:(?:a contar|a partir)\s+d[aeo]|ap[oó]s\s+[ao])\s+(?:alta|consulta|emiss[aã]o|exame)\b(?:\s*\(\s*${DATE.source}\s*\)|\s+em\s+${DATE.source})?)?`, "gi");
 const NON_DEADLINE = /\b(emissao|coleta|nascimento|realizacao|autuacao em|publicacao|assinatura|infracao em)\b/;
 const VALIDITY_START = /\bvigencia\b\s*:?\s*(?:de\b)?$/;
@@ -167,10 +168,11 @@ function datesFrom(text, now, isMedical, referenceDates) {
       const startsValidity = Boolean(next) && VALIDITY_START.test(context) && RANGE_SEPARATOR.test(normalize(line.slice(lastEnd, next.index)));
       if (startsValidity) validityEnd = next.index;
       if (+y < 1900 || valid.getUTCMonth() + 1 !== +m || valid.getUTCDate() !== +d) continue;
-      const action = isMedical && MEDICAL_DATE_ACTIONS.find(([, pattern]) => pattern.test(context));
-      const explicit = !startsValidity && (match.index === validityEnd || DEADLINE.test(context) || Boolean(action));
+      const purpose = isMedical ? MEDICAL_DATE_ACTIONS.find(([, pattern]) => pattern.test(context))?.[0] : undefined;
+      if (isMedical && (HISTORICAL_RETURN.test(context) || (purpose === "Retorno em" && epoch < today))) continue;
+      const explicit = !startsValidity && (match.index === validityEnd || DEADLINE.test(context) || Boolean(purpose));
       const date = { label: `${d.padStart(2, "0")}/${m.padStart(2, "0")}/${y}`, days: epoch - today, explicit, historical: !explicit && (startsValidity || NON_DEADLINE.test(context)) };
-      if (explicit && action) date.purpose = action[0];
+      if (explicit && purpose) date.purpose = purpose;
       const key = formatDeadline(date);
       const existing = dates.get(key);
       if (!existing || explicit || (existing.historical && !date.historical)) dates.set(key, date);
