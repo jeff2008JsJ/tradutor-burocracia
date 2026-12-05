@@ -213,7 +213,6 @@ function datesFrom(text, now, isMedical, excludedDates) {
       const valid = new Date(epoch * 86400000);
       const prefix = line.slice(lastEnd, match.index).trim();
       lastEnd = match.index + match[0].length;
-      if (excludedDates.has(lineOffset + match.index)) continue;
       const previous = lines[index - 1]?.trim() ?? "";
       const clauses = (prefix || (line.trimStart().startsWith(match[0]) && ![...previous.matchAll(DATE)].length ? previous : "")).split(CLAUSE_BOUNDARY);
       if (clauses.length > 1) {
@@ -221,6 +220,11 @@ function datesFrom(text, now, isMedical, excludedDates) {
         pendingDeadline = undefined;
         clauseDeadline = undefined;
         hasRelativeDuration = false;
+      }
+      const dateOffset = lineOffset + match.index;
+      if (excludedDates.has(dateOffset)) {
+        if (excludedDates.get(dateOffset)) hasRelativeDuration = true;
+        continue;
       }
       const context = clauses.at(-1);
       const next = matches[position + 1];
@@ -374,8 +378,10 @@ export function analyze(text, now = new Date()) {
     const tail = text.slice(match.index + match[0].length).match(/^[^.!?;\r\n]*(?:[.!?])?/)[0];
     return (match[0] + tail).replace(/\s+/g, " ").trim();
   }))];
-  const excludedDates = new Set([...relativeMatches, ...negatedFixed].flatMap((instruction) =>
-    [...instruction[0].matchAll(DATE)].map((date) => instruction.index + date.index)));
+  const excludedDates = new Map([...relativeMatches, ...negatedFixed].flatMap((instruction) => {
+    const anchorsDuration = Boolean(instruction.groups && !instruction.groups.negated);
+    return [...instruction[0].matchAll(DATE)].map((date) => [instruction.index + date.index, anchorsDuration]);
+  }));
   const { dates, ambiguousDeadlines } = datesFrom(text, now, isMedical, excludedDates);
   const relative = isMedical
     ? { relativeDeadlines: medicalRelativeDeadlines, relativeAnchors: [] }

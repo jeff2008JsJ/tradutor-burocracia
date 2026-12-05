@@ -205,6 +205,15 @@ test("reads written and parenthesized counts in medical return intervals", () =>
   }
 });
 
+test("keeps an explicit scheduling cutoff after the discharge date in a return interval", () => {
+  const instruction = "Agendar até 30 dias após a alta (12/05/2026)";
+  const result = analyze(`Guia de retorno\n${instruction}, até 22/05/2026`, today);
+  assert.equal(result.deadline?.label, "22/05/2026");
+  assert.deepEqual(result.relativeDeadlines, [instruction]);
+  assert.deepEqual(result.otherDeadlines, []);
+  for (const message of whatsappMessages(result, "", "")) assert.match(message, /22\/05\/2026/);
+});
+
 test("does not invent a date or count treatment durations as return deadlines", () => {
   const result = analyze("Guia de retorno\nEmissão: 11/05/2026\nRetorno em 10 dias úteis após a consulta.\nUsar por 7 dias.", today);
   assert.equal(result.deadline, null);
