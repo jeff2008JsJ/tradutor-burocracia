@@ -197,6 +197,16 @@ Sujeito a negativação no SPC/Serasa e protesto em cartório.`;
   assert.doesNotMatch(contest, /34191|12\.345\.678/);
 });
 
+test("bases overdue bill alert on due date even with a future payment cutoff or expired contestation deadline", () => {
+  const overdueWithCutoff = analyze("Boleto\nVencimento: 02/05/2026\nNão receber após 25/05/2026\nValor: R$ 100,00", today);
+  assert.ok(overdueWithCutoff.alerts.some((alert) => /vencida/i.test(alert)));
+  assert.match(whatsappMessages(overdueWithCutoff, "", "")[0], /boleto está vencido/);
+
+  const expiredContestationOnly = analyze("Boleto\nPrazo para contestação até 02/05/2026\nValor: R$ 100,00", today);
+  assert.ok(!expiredContestationOnly.alerts.some((alert) => /vencida/i.test(alert)));
+  assert.doesNotMatch(whatsappMessages(expiredContestationOnly, "", "")[0], /boleto está vencido/);
+});
+
 test("classifies telecom bill with 'Contrato:' header as utility bill and avoids medical glossary false positives", () => {
   const telecom = `CLARO S.A. - TELEFONIA MÓVEL E BANDA LARGA
 FATURA MENSAL

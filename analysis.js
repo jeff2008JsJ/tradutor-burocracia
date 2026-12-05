@@ -193,12 +193,12 @@ function lateFeePercentFrom(plain) {
   return Number.isFinite(value) && value > 2 && value <= 100 ? match[1] : null;
 }
 
-function contextualGuidance(doc, plain, deadline) {
+function contextualGuidance(doc, plain, isOverdue) {
   const alerts = [];
   const steps = [...doc.steps];
   const isBill = doc.name === "Boleto ou cobrança" || doc.name === "Conta de consumo";
 
-  if (isBill && deadline && deadline.days < 0) {
+  if (isBill && isOverdue) {
     alerts.push("Esta cobrança já está vencida. Peça a 2ª via atualizada pelo canal oficial e confira os encargos antes de pagar.");
   }
   if (isBill) {
@@ -275,7 +275,9 @@ export function analyze(text, now = new Date()) {
         : normalized;
     return new RegExp(`\\b(?:${expression})\\b`).test(plain);
   });
-  const { alerts, steps } = contextualGuidance(doc, plain, deadline);
+  const dueDates = explicit.filter((date) => date.isDueDate);
+  const isOverdue = dueDates.length > 0 && dueDates[0].days < 0;
+  const { alerts, steps } = contextualGuidance(doc, plain, isOverdue);
   const lateFeePercent = (doc.name === "Boleto ou cobrança" || doc.name === "Conta de consumo") ? lateFeePercentFrom(plain) : null;
   const hasSuspiciousCharges = (doc.name === "Boleto ou cobrança" || doc.name === "Conta de consumo")
     && /\b(sva|servicos? digitais?|servicos? de terceiros|seguro|assistencia residencial|protecao digital|clube|cobranca avulsa|multa de fidelidade|nao contratad[oa])\b/.test(plain);
@@ -293,7 +295,7 @@ export function analyze(text, now = new Date()) {
     reference,
     amounts,
     primaryAmount,
-    flags: { lateFeePercent, hasSuspiciousCharges, hasPressureWarning },
+    flags: { lateFeePercent, hasSuspiciousCharges, hasPressureWarning, isOverdue },
   };
 }
 
@@ -354,7 +356,7 @@ export function whatsappMessages(result, name, details) {
     const parts = ["Gostaria de contestar esta cobrança e solicitar o detalhamento (memória de cálculo) do valor principal, multa e juros."];
     if (flags.lateFeePercent) {
       parts.push(`A multa informada (${flags.lateFeePercent}%) ultrapassa o limite de 2% do Código de Defesa do Consumidor; peço a revisão dos encargos e a emissão de 2ª via corrigida.`);
-    } else if (deadline && deadline.days < 0) {
+    } else if (flags.isOverdue) {
       parts.push("Como o boleto está vencido, peço a conferência dos encargos e a emissão de 2ª via atualizada pelo canal oficial.");
     }
     if (flags.hasPressureWarning) {
