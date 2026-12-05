@@ -126,8 +126,10 @@ function datesFrom(text, now) {
   const lines = text.split(/\r?\n/);
   for (const [index, line] of lines.entries()) {
     const matches = [...line.matchAll(DATE)];
+    const lineDates = [];
     let lastEnd = 0;
     let validityEnd;
+    let pendingDeadline;
     for (const [position, match] of matches.entries()) {
       const [, d, numericMonth, writtenMonth, y] = match;
       const m = numericMonth ? +numericMonth : MONTHS.indexOf(normalize(writtenMonth)) + 1;
@@ -136,17 +138,28 @@ function datesFrom(text, now) {
       const prefix = line.slice(lastEnd, match.index).trim();
       lastEnd = match.index + match[0].length;
       const previous = lines[index - 1]?.trim() ?? "";
-      const context = (prefix || (line.trimStart().startsWith(match[0]) && ![...previous.matchAll(DATE)].length ? previous : "")).split(CLAUSE_BOUNDARY).at(-1);
+      const clauses = (prefix || (line.trimStart().startsWith(match[0]) && ![...previous.matchAll(DATE)].length ? previous : "")).split(CLAUSE_BOUNDARY);
+      if (clauses.length > 1) pendingDeadline = undefined;
+      const context = clauses.at(-1);
       const next = matches[position + 1];
       const startsValidity = Boolean(next) && VALIDITY_START.test(normalize(context)) && RANGE_SEPARATOR.test(normalize(line.slice(lastEnd, next.index)));
       if (startsValidity) validityEnd = next.index;
       if (+y < 1900 || valid.getUTCMonth() + 1 !== m || valid.getUTCDate() !== +d) continue;
       const lastRelative = [...context.matchAll(RELATIVE_DEADLINE)].at(-1);
       const afterRelative = lastRelative ? context.slice(lastRelative.index + lastRelative[0].length) : context;
-      const explicit = !startsValidity && (match.index === validityEnd || DEADLINE.test(normalize(afterRelative)));
-      const date = { label: `${d.padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`, days: epoch - today, explicit, historical: !explicit && (startsValidity || NON_DEADLINE.test(normalize(context))) };
+      const hasDeadlineLabel = DEADLINE.test(normalize(afterRelative));
+      const historical = startsValidity || NON_DEADLINE.test(normalize(context));
+      const endsValidity = match.index === validityEnd;
+      const moveDeadline = pendingDeadline && !pendingDeadline.afterColon && !hasDeadlineLabel && !historical && !lastRelative && !endsValidity;
+      const explicit = !startsValidity && Boolean(endsValidity || hasDeadlineLabel || moveDeadline);
+      if (moveDeadline) pendingDeadline.date.explicit = false;
+      const date = { label: `${d.padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`, days: epoch - today, explicit, historical: !explicit && historical };
+      pendingDeadline = explicit && !endsValidity ? { date, afterColon: afterRelative.includes(":") } : undefined;
+      lineDates.push(date);
+    }
+    for (const date of lineDates) {
       const existing = dates.get(date.label);
-      if (!existing || explicit || (existing.historical && !date.historical)) dates.set(date.label, date);
+      if (!existing || date.explicit || (existing.historical && !date.historical)) dates.set(date.label, date);
     }
   }
   return [...dates.values()].sort((a, b) => b.days - a.days);
