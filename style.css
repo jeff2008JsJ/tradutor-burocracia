@@ -90,6 +90,14 @@ textarea::placeholder, input::placeholder { color: #55685b; }
 .message-grid textarea { min-height: 13.5rem; }
 .message-actions { margin-top: .5rem; }
 .message-hint { margin: .2rem 0 0; }
+.pack-preview, .letter, .pix-payment, .redemption { margin-top: 1rem; }
+.paywall { color: var(--ink); width: min(32rem, calc(100% - 2rem)); max-height: calc(100% - 2rem); }
+.paywall::backdrop { background: rgb(12 32 22 / 60%); }
+.paywall-close { display: flex; justify-content: end; }
+.pix-payment .button { margin-top: .5rem; }
+.redemption summary { cursor: pointer; font-weight: 740; }
+.redemption form { margin-top: .6rem; }
+.redemption form .button { margin-top: .5rem; }
 .restart { display: flex; justify-content: center; margin-top: 1rem; }
 footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem; padding: 1.25rem 0; color: var(--muted); font-size: .875rem; align-items: center; }
 footer a { display: inline-flex; align-items: center; min-height: 44px; color: var(--green); font-weight: 700; }

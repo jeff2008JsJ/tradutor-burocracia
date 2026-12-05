@@ -467,6 +467,28 @@ export function isOverdueDeadline(date) {
   return date.days < 0 && !isReturnAppointment(date);
 }
 
+export function formalLetter(result, name, details) {
+  const { doc, issuer, reference, primaryAmount, deadline, otherDeadlines, relativeDeadlines } = result;
+  const isMedical = Boolean(doc.medicalSubject);
+  const subject = isMedical ? "Pedido formal de correção" : "Carta de contestação ou recurso";
+  const dates = deadline ? [deadline, ...otherDeadlines].map(formatDeadline).join("; ") : "";
+  const context = [
+    `Documento: ${doc.name}.`,
+    !isMedical && reference ? `Referência: ${reference}` : "",
+    !isMedical && primaryAmount ? `Valor informado: ${primaryAmount}` : "",
+    dates ? `Prazo(s) indicado(s) no documento: ${dates}` : "",
+    relativeDeadlines.length ? `Prazos relativos a confirmar: ${relativeDeadlines.join("; ")}` : "",
+  ].filter(Boolean);
+  const sender = name.trim() || "[seu nome completo]";
+  return maskTaxIds([
+    `${isMedical ? "À unidade de saúde responsável" : `A: ${issuer || "[órgão ou empresa responsável]"}`}\nAssunto: ${subject}`,
+    `Eu, ${maskTaxIds(sender)}, apresento este pedido de revisão do documento identificado abaixo.\n${context.join("\n")}`,
+    `Fundamentos do pedido\n${details.trim() || "[Descreva o que está incorreto, quando aconteceu e por que o documento deve ser revisto. Cite os comprovantes disponíveis.]"}`,
+    `Pedidos\n1. ${isMedical ? "Conferir a informação apontada e informar o procedimento para corrigi-la por um canal seguro." : "Revisar os fatos e documentos apresentados e corrigir ou cancelar o item contestado, se o pedido for acolhido."}\n2. Informar o número do protocolo e enviar a decisão fundamentada por um canal oficial.`,
+    "Anexos: [liste os comprovantes, se houver]\n[Local e data]\nAtenciosamente,\n" + maskTaxIds(sender),
+  ].join("\n\n"), { preserveBarePhone: true });
+}
+
 export function whatsappMessages(result, name, details) {
   const { doc, issuer, reference, primaryAmount, deadline, otherDeadlines, relativeDeadlines, medicalInstructions, flags = {} } = result;
   const isMedical = Boolean(doc.medicalSubject);

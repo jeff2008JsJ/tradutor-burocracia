@@ -69,6 +69,7 @@
         <button type="button" class="button primary" id="translate">Traduzir documento <span aria-hidden="true">→</span></button>
         <button type="button" class="button secondary" id="example">Testar com um exemplo</button>
       </div>
+      <p class="field-note" id="translation-quota" role="status"></p>
       <p class="privacy"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg> A foto e o texto são processados no seu navegador, sem envio para um servidor.</p>
     </section>
 
@@ -94,32 +95,79 @@
       <section class="card messages" aria-labelledby="messages-title">
         <div class="section-heading">
           <span class="step-number" aria-hidden="true">03</span>
-          <div><h2 id="messages-title">Mensagens para WhatsApp</h2><p id="message-help">Personalize e revise antes de enviar ao contato oficial. Isso não substitui um recurso formal.</p></div>
+          <div><h2 id="messages-title">Carta e mensagens para WhatsApp</h2><p id="message-help">Personalize e revise antes de enviar ao contato oficial.</p></div>
         </div>
-        <div class="personalize">
-          <label>Seu nome (opcional)<input id="name" type="text" placeholder="Como quer se apresentar" autocomplete="name" maxlength="100"></label>
-          <label>Detalhes (opcional)<input id="details" type="text" placeholder="Ex.: Não reconheço este valor" maxlength="500"></label>
+        <div id="pack-preview" class="pack-preview">
+          <p><strong>Prévia da carta:</strong> “Apresento este pedido de revisão do documento…”</p>
+          <p><strong>Prévia para WhatsApp:</strong> “Olá! Podem confirmar o canal oficial e o prazo?”</p>
+          <button type="button" id="unlock-pack" class="button primary">Desbloquear carta e mensagens</button>
         </div>
-        <p class="field-note">CPF e CNPJ identificados são ocultados. Evite incluir números de documento, dados bancários ou resultados de exames. Alterar os campos acima recria os dois textos.</p>
-        <div class="result-grid message-grid">
-          <article>
-            <label id="contest-label" for="contest-text">Para contestar</label>
-            <p class="field-note message-hint" id="contest-hint">Use se você discorda do documento ou acha que há um erro.</p>
-            <textarea id="contest-text" rows="10" aria-describedby="contest-hint"></textarea>
-            <div class="message-actions"><button type="button" class="button secondary" id="contest-copy">Copiar</button><a class="button primary" id="contest-link" target="_blank" rel="noopener noreferrer">Abrir no WhatsApp</a></div>
-            <p class="status" id="contest-status" role="status"></p>
+        <div id="paid-pack" hidden>
+          <div class="personalize">
+            <label>Seu nome (opcional)<input id="name" type="text" placeholder="Como quer se apresentar" autocomplete="name" maxlength="100"></label>
+            <label>Detalhes (opcional)<input id="details" type="text" placeholder="Ex.: Não reconheço este valor" maxlength="500"></label>
+          </div>
+          <p class="field-note">CPF e CNPJ identificados são ocultados. Evite incluir números de documento, dados bancários ou resultados de exames. Alterar os campos acima recria os textos.</p>
+          <article class="letter">
+            <label for="letter-text" id="letter-label">Carta formal de contestação ou recurso</label>
+            <p class="field-note message-hint" id="letter-hint">Preencha os campos entre colchetes e confira o prazo e o canal oficial antes de usar o modelo.</p>
+            <textarea id="letter-text" rows="16" aria-describedby="letter-hint"></textarea>
+            <div class="message-actions"><button type="button" class="button secondary" id="letter-copy">Copiar carta</button></div>
+            <p class="status" id="letter-status" role="status"></p>
           </article>
-          <article>
-            <label for="reply-text">Para tirar dúvidas</label>
-            <p class="field-note message-hint" id="reply-hint">Use para perguntar o que você precisa fazer e até quando.</p>
-            <textarea id="reply-text" rows="10" aria-describedby="reply-hint"></textarea>
-            <div class="message-actions"><button type="button" class="button secondary" id="reply-copy">Copiar</button><a class="button primary" id="reply-link" target="_blank" rel="noopener noreferrer">Abrir no WhatsApp</a></div>
-            <p class="status" id="reply-status" role="status"></p>
-          </article>
+          <div class="result-grid message-grid">
+            <article>
+              <label id="contest-label" for="contest-text">Para contestar</label>
+              <p class="field-note message-hint" id="contest-hint">Use se você discorda do documento ou acha que há um erro.</p>
+              <textarea id="contest-text" rows="10" aria-describedby="contest-hint"></textarea>
+              <div class="message-actions"><button type="button" class="button secondary" id="contest-copy">Copiar</button><a class="button primary" id="contest-link" target="_blank" rel="noopener noreferrer">Abrir no WhatsApp</a></div>
+              <p class="status" id="contest-status" role="status"></p>
+            </article>
+            <article>
+              <label for="reply-text">Para tirar dúvidas</label>
+              <p class="field-note message-hint" id="reply-hint">Use para perguntar o que você precisa fazer e até quando.</p>
+              <textarea id="reply-text" rows="10" aria-describedby="reply-hint"></textarea>
+              <div class="message-actions"><button type="button" class="button secondary" id="reply-copy">Copiar</button><a class="button primary" id="reply-link" target="_blank" rel="noopener noreferrer">Abrir no WhatsApp</a></div>
+              <p class="status" id="reply-status" role="status"></p>
+            </article>
+          </div>
         </div>
       </section>
       <div class="restart"><button type="button" class="button secondary" id="restart">Traduzir outro documento</button></div>
     </section>
+    <dialog id="paywall" class="card paywall" aria-labelledby="paywall-title">
+      <form method="dialog" class="paywall-close">
+        <button class="button secondary" aria-label="Fechar oferta" autofocus>Fechar</button>
+      </form>
+      <h2 id="paywall-title">Desbloqueie o Descomplica</h2>
+      <p><strong id="price-label"></strong></p>
+      <ul>
+        <li>Traduções ilimitadas de documentos</li>
+        <li>Carta formal completa de contestação ou recurso</li>
+        <li>Pacote de mensagens editáveis para WhatsApp</li>
+      </ul>
+      <p class="field-note">O desbloqueio fica salvo neste navegador.</p>
+      <p id="payment-soon" hidden>Pagamento em breve. Ainda não é possível comprar o acesso.</p>
+      <a id="checkout" class="button primary" target="_blank" rel="noopener noreferrer" hidden>Abrir checkout</a>
+      <div id="pix-payment" class="pix-payment" hidden>
+        <label for="pix-key">Chave Pix</label>
+        <input type="text" id="pix-key" readonly>
+        <p id="pix-name" hidden></p>
+        <button type="button" id="pix-copy" class="button secondary">Copiar chave Pix</button>
+        <p id="pix-status" class="status" role="status"></p>
+      </div>
+      <p id="payment-instructions" hidden>Depois de pagar, peça seu código de acesso. O desbloqueio não é automático.</p>
+      <a id="payment-contact" target="_blank" rel="noopener noreferrer" hidden>Falar pelo WhatsApp</a>
+      <details class="redemption" id="redemption">
+        <summary>Já paguei — inserir código</summary>
+        <form id="unlock-form">
+          <label for="unlock-code">Código de acesso</label>
+          <input type="text" id="unlock-code" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+          <button class="button primary" id="redeem">Desbloquear acesso</button>
+          <p id="unlock-status" class="status" role="status"></p>
+        </form>
+      </details>
+    </dialog>
     <noscript><p>Ative o JavaScript para ler e traduzir seu documento no navegador.</p></noscript>
   </main>
   <footer class="shell"><p>Esta ferramenta não substitui orientação jurídica ou médica.</p><a href="https://app.devin.ai/sessions/daa6fbd24c634054b23357ee590b7e27">Pedir mudanças ↗</a></footer>

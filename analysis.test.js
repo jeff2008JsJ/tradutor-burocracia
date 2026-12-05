@@ -1,8 +1,31 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { analyze, exampleText, formatDeadline, isOverdueDeadline, maskTaxIds, whatsappMessages } from "./analysis.js";
+import { analyze, exampleText, formalLetter, formatDeadline, isOverdueDeadline, maskTaxIds, whatsappMessages } from "./analysis.js";
 
 const today = new Date(2026, 4, 12, 23);
+
+test("creates a formal letter with document context, grounds, requests and signature", () => {
+  const result = analyze(exampleText(today), today);
+  const letter = formalLetter(result, "Maria", "Não reconheço a infração. CPF 123.456.789-01.");
+  assert.match(letter, /A: Departamento Municipal de Trânsito/);
+  assert.match(letter, /Assunto: Carta de contestação ou recurso/);
+  assert.match(letter, /Referência: EX-20481/);
+  assert.match(letter, /Prazo\(s\) indicado\(s\) no documento: .*26\/05\/2026/);
+  assert.match(letter, /Fundamentos do pedido\nNão reconheço a infração/);
+  assert.doesNotMatch(letter, /123\.456\.789-01/);
+  assert.match(letter, /Pedidos\n1\. .*\n2\. Informar o número do protocolo/);
+  assert.match(letter, /Anexos: .*\n\[Local e data\]\nAtenciosamente,\nMaria$/);
+});
+
+test("uses a privacy-aware correction request for medical documents without copying test data", () => {
+  const result = analyze("Hemograma\nHemoglobina: 12,4 g/dL\nRetorno em 26/05/2026", today);
+  const letter = formalLetter(result, "", "");
+  assert.match(letter, /À unidade de saúde responsável\nAssunto: Pedido formal de correção/);
+  assert.match(letter, /\[seu nome completo\]/);
+  assert.match(letter, /\[Descreva o que está incorreto/);
+  assert.match(letter, /canal seguro/);
+  assert.doesNotMatch(letter, /Hemoglobina|12,4/);
+});
 
 test("classifies the example and detects its deadline, amount, issuer and auto", () => {
   const result = analyze(exampleText(today), today);
