@@ -195,6 +195,16 @@ test("keeps a return interval separate from the scheduling deadline and emission
   assert.match(whatsappMessages(result, "", "")[1], /confirmar o prazo e como agendar o retorno/);
 });
 
+test("reads written and parenthesized counts in medical return intervals", () => {
+  for (const count of ["sete", "7 (sete)"]) {
+    const instruction = `Retorno em ${count} dias úteis após a consulta`;
+    const result = analyze(`Laudo médico\nHemograma\n${instruction}`, today);
+    assert.equal(result.deadline, null);
+    assert.deepEqual(result.relativeDeadlines, [instruction]);
+    assert.ok(whatsappMessages(result, "", "")[1].includes(instruction));
+  }
+});
+
 test("does not invent a date or count treatment durations as return deadlines", () => {
   const result = analyze("Guia de retorno\nEmissão: 11/05/2026\nRetorno em 10 dias úteis após a consulta.\nUsar por 7 dias.", today);
   assert.equal(result.deadline, null);
