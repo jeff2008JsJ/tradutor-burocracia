@@ -32,6 +32,22 @@ test("Android waits for the native install event and prompts only once per event
   assert.equal(action.hidden, true);
 });
 
+test("handles the native prompt for Android tablets using a desktop Linux user agent", async () => {
+  const { browser, action, button } = setup({ userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/130.0.0.0" });
+  assert.equal(action.hidden, true);
+  let prompted = false;
+  const prompt = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
+    prompt: async () => { prompted = true; },
+    userChoice: Promise.resolve({ outcome: "accepted" }),
+  });
+  browser.dispatchEvent(prompt);
+  assert.equal(prompt.defaultPrevented, true);
+  assert.equal(action.hidden, false);
+  button.dispatchEvent(new Event("click"));
+  await new Promise(setImmediate);
+  assert.equal(prompted, true);
+});
+
 test("iPhone and iPad in desktop mode can toggle Safari instructions", () => {
   for (const device of [{ userAgent: "iPhone" }, { userAgent: "Macintosh", maxTouchPoints: 5 }]) {
     const { action, button, attributes, instructions } = setup(device);
@@ -47,7 +63,7 @@ test("iPhone and iPad in desktop mode can toggle Safari instructions", () => {
   }
 });
 
-test("hides install controls on desktop and in standalone mode", () => {
+test("hides install controls without a prompt on desktop and in standalone mode", () => {
   assert.equal(setup({ userAgent: "Macintosh", maxTouchPoints: 0 }).action.hidden, true);
   assert.equal(setup({ userAgent: "iPhone", standalone: true }).action.hidden, true);
   assert.equal(setup({ userAgent: "iPad" }, true).action.hidden, true);

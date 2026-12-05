@@ -1,6 +1,5 @@
 export function setupInstall(browser, action, button, instructions) {
   const { navigator } = browser;
-  const isAndroid = /Android/i.test(navigator.userAgent);
   const isIOS = /iPad|iPhone|iPod/i.test(navigator.userAgent)
     || (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   const standalone = browser.matchMedia("(display-mode: standalone)");
@@ -22,13 +21,11 @@ export function setupInstall(browser, action, button, instructions) {
     button.setAttribute("aria-controls", instructions.id);
     toggleInstructions(false);
   }
-  if (isAndroid) {
-    browser.addEventListener("beforeinstallprompt", (event) => {
-      event.preventDefault();
-      installPrompt = event;
-      render();
-    });
-  }
+  browser.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    installPrompt = event;
+    render();
+  });
   browser.addEventListener("appinstalled", () => {
     installed = true;
     installPrompt = undefined;
