@@ -1,0 +1,102 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { extractPdfPages, isPdf, processPdf } from "./pdf.js";
+
+test("accepts PDFs by MIME type or case-insensitive file extension", () => {
+  assert.equal(isPdf({ type: "application/pdf", name: "documento" }), true);
+  assert.equal(isPdf({ type: "application/octet-stream", name: "documento.PDF" }), true);
+  assert.equal(isPdf({ type: "image/jpeg", name: "documento.jpg" }), false);
+});
+
+test("extracts native text and uses OCR for scanned pages in order, respecting the page limit", async () => {
+  const opened = [];
+  const cleaned = [];
+  const scanned = [];
+  const progress = [];
+  const pageItems = [
+    [{ str: "Conta de energia elétrica", hasEOL: true }, {}, { str: "Vencimento: 18/12/2026" }],
+    [{ str: "2" }],
+    [{ str: "Anexo" }],
+  ];
+  const pdf = {
+    numPages: 12,
+    async getPage(number) {
+      opened.push(number);
+      return {
+        number,
+        getTextContent: async () => ({ items: pageItems[number - 1] ?? [{ str: "Página sem necessidade de OCR" }] }),
+        cleanup: () => cleaned.push(number),
+      };
+    },
+  };
+  const result = await extractPdfPages(pdf, async (page, onProgress) => {
+    scanned.push(page.number);
+    onProgress(0.5);
+    return page.number === 2
+      ? { text: "Valor total: R$ 125,00", confidence: 61 }
+      : { text: "", confidence: 0 };
+  }, (...event) => progress.push(event));
+
+  assert.deepEqual(opened, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.deepEqual(cleaned, opened);
+  assert.deepEqual(scanned, [2, 3]);
+  assert.deepEqual(progress.slice(0, 3), [[1, 10, 0], [2, 10, 0.1], [2, 10, 0.15]]);
+  assert.deepEqual(result, {
+    text: ["Conta de energia elétrica\nVencimento: 18/12/2026", "Valor total: R$ 125,00", "Anexo",
+      ...Array(7).fill("Página sem necessidade de OCR")].join("\n\n"),
+    pageCount: 10,
+    totalPages: 12,
+    lowConfidence: true,
+  });
+});
+
+function view(readPdf) {
+  let text = "Texto anterior";
+  const feedback = [];
+  const busy = [];
+  return {
+    readPdf,
+    showFeedback: (message, options) => feedback.push({ message, options }),
+    setBusy: (value) => busy.push(value),
+    getText: () => text,
+    setText: (value) => { text = value; },
+    feedback,
+    busy,
+  };
+}
+
+test("puts PDF text in the editable field and reports truncated or uncertain reading", async () => {
+  const file = { size: 1024 };
+  const ui = view(async (input, progress) => {
+    assert.equal(input, file);
+    progress(1, 10, 0);
+    return { text: "Vencimento: 18/12/2026", pageCount: 10, totalPages: 12, lowConfidence: true };
+  });
+  assert.equal(await processPdf(file, ui), true);
+  assert.deepEqual(ui.busy, [true, false]);
+  assert.deepEqual(ui.feedback.map(({ options }) => options?.progress), [null, 0, undefined]);
+  assert.match(ui.feedback.at(-1).message, /12 páginas.*primeiras 10.*pode ter erros/);
+  assert.equal(ui.getText(), "Vencimento: 18/12/2026");
+});
+
+test("preserves existing edits for oversized, unreadable, protected and empty PDFs", async () => {
+  const oversized = view(() => assert.fail("Oversized PDFs must not reach PDF.js"));
+  assert.equal(await processPdf({ size: 25 * 1024 * 1024 + 1 }, oversized), false);
+  assert.match(oversized.feedback[0].message, /mais de 25 MB/);
+  assert.deepEqual(oversized.busy, []);
+  assert.equal(oversized.getText(), "Texto anterior");
+
+  for (const [readPdf, message] of [
+    [async () => { throw new Error("Invalid PDF"); }, /Não consegui ler o PDF/],
+    [async () => { throw Object.assign(new Error(), { name: "PasswordException" }); }, /protegido por senha/],
+    [async () => ({ text: "", pageCount: 1, totalPages: 1 }), /Não encontrei texto/],
+  ]) {
+    const ui = view(readPdf);
+    assert.equal(await processPdf({ size: 1024 }, ui), false);
+    assert.deepEqual(ui.busy, [true, false]);
+    assert.equal(ui.getText(), "Texto anterior");
+    assert.match(ui.feedback.at(-1).message, message);
+    assert.match(ui.feedback.at(-1).message, /ainda contém o texto anterior/);
+    assert.deepEqual(ui.feedback.at(-1).options, { error: true });
+  }
+});
