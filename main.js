@@ -13,6 +13,7 @@ const name = byId("name");
 const details = byId("details");
 const takePhoto = byId("take-photo");
 const choosePhoto = byId("choose-photo");
+const inputHint = byId("input-hint");
 const messages = ["contest", "reply"].map((kind) => ({
   text: byId(`${kind}-text`),
   link: byId(`${kind}-link`),
@@ -25,11 +26,11 @@ let result;
 function setBusy(value) {
   busy = value;
   for (const control of [takePhoto, choosePhoto, example, documentText]) control.disabled = value;
-  translate.disabled = value || !documentText.value.trim();
+  translate.disabled = value;
 }
 
 function documentChanged() {
-  translate.disabled = busy || !documentText.value.trim();
+  inputHint.textContent = "";
   if (result) {
     results.hidden = true;
     result = undefined;
@@ -82,18 +83,28 @@ function generateMessages() {
 }
 
 function translateDocument() {
-  if (!documentText.value.trim() || busy) return;
+  if (busy) return;
+  if (!documentText.value.trim()) {
+    inputHint.textContent = "Primeiro tire ou escolha uma foto, ou cole o texto do documento no campo acima.";
+    documentText.focus();
+    return;
+  }
   result = analyze(documentText.value);
   const { doc, deadline, candidate, earlierDeadlines, fields, terms } = result;
   byId("doc-type").textContent = doc.name;
   byId("summary").textContent = doc.summary;
   renderList("steps", doc.steps);
-  byId("deadline-date").textContent = (deadline ?? candidate)?.label ?? "Não identificado";
+  byId("deadline-card").classList.toggle("neutral", !deadline);
+  byId("deadline-title").textContent = deadline
+    ? "Prazo que você não pode perder"
+    : candidate ? "Data citada no documento" : "Nenhum prazo encontrado";
+  byId("deadline-date").textContent = (deadline ?? candidate)?.label ?? "";
+  byId("deadline-date").hidden = !deadline && !candidate;
   byId("deadline-note").textContent = deadline
     ? `${remaining(deadline.days)} Confirme o prazo no documento original.`
     : candidate
-      ? `Data no texto, não identificada como prazo. ${remaining(candidate.days)}`
-      : "Não encontrei uma data-limite clara. Confira o original ou fale com quem o enviou.";
+      ? `Não reconheci esta data como prazo. ${remaining(candidate.days)} Confira no original se ela é uma data-limite.`
+      : "Não encontrei uma data-limite no texto. Confira o original ou pergunte a quem enviou.";
   renderList("other-deadlines", earlierDeadlines.map(({ label, days }) => `Prazo anterior: ${label}. ${remaining(days)}`));
   renderDefinitions("fields", fields);
   renderDefinitions("terms", terms);
@@ -142,6 +153,13 @@ example.addEventListener("click", () => {
   documentText.value = exampleText();
   documentChanged();
   translateDocument();
+});
+byId("restart").addEventListener("click", () => {
+  photoStatus.textContent = "";
+  documentText.value = "";
+  documentChanged();
+  byId("input-title").scrollIntoView({ block: "start" });
+  documentText.focus({ preventScroll: true });
 });
 takePhoto.addEventListener("click", () => byId("camera").click());
 choosePhoto.addEventListener("click", () => byId("file").click());

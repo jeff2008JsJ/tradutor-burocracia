@@ -104,7 +104,7 @@ test("recognizes monetary amounts after a nonbreaking space or OCR line break", 
 test("identifies the INSS from the header without mistaking the beneficiary for the issuer", () => {
   const result = analyze("Notificação do INSS\nBeneficiário: Maria Oliveira", today);
   assert.equal(Object.fromEntries(result.fields).Emissor, "INSS");
-  assert.match(whatsappMessages(result, "", "")[1], /recebi de INSS/);
+  assert.match(whatsappMessages(result, "", "")[1], /recebi\. Emissor: INSS\./);
   assert.doesNotMatch(whatsappMessages(result, "", "")[1], /Maria Oliveira/);
   assert.equal(analyze("Benefício previdenciário\nInstituto Nacional do Seguro Social\nBeneficiário: Maria Oliveira", today).issuer, "INSS");
   assert.equal(analyze("Notificação do INSS\nEmissor: Agência da Previdência Social\nBeneficiário: Maria Oliveira", today).issuer, "Agência da Previdência Social");
@@ -155,6 +155,11 @@ test("preserves user-provided phone numbers without exposing identifiable CPFs",
     assert.match(message, /CPF: \[documento oculto\] ou \[documento oculto\]/);
     assert.equal(maskTaxIds(message, { preserveBarePhone: true }), message);
   }
+});
+
+test("names the issuer in messages without gluing a preposition to it", () => {
+  const [contest] = whatsappMessages(analyze(exampleText(today), today), "", "");
+  assert.match(contest, /um documento que recebi\. Emissor: Departamento Municipal de Trânsito \(exemplo\)\./);
 });
 
 test("redacts bare CPFs after number labels or whitespace, including line breaks", () => {

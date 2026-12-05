@@ -203,7 +203,8 @@ export function whatsappMessages(result, name, details) {
   const isMedical = doc.name === "Exame médico";
   const opening = name.trim() ? `Olá, meu nome é ${maskTaxIds(name.trim())}.` : "Olá!";
   const subject = maskTaxIds([
-    `Escrevo sobre ${isMedical ? "um laudo de exame" : "um documento que recebi"}${issuer ? ` de ${issuer}` : ""}.`,
+    `Escrevo sobre ${isMedical ? "um laudo de exame" : "um documento que recebi"}.`,
+    issuer ? `Emissor: ${issuer}.` : "",
     !isMedical && reference ? `Referência: ${reference}.` : "",
     !isMedical && amounts.length === 1 ? `Valor informado: ${amounts[0]}.` : "",
     deadline ? `Data indicada no documento: ${deadline.label}.` : "",
