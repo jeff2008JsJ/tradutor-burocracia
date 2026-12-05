@@ -48,6 +48,7 @@ h3 { font-size: 1.16rem; letter-spacing: -.029em; line-height: 1.24; }
 .button.primary:hover:not(:disabled) { background: #123f2c; }
 .button.secondary { border-color: #aebfa7; background: var(--paper); color: var(--ink); }
 .button.secondary:hover:not(:disabled) { background: #edf3e5; }
+.button.secondary.copied { border-color: var(--green); background: #e6f2e9; color: var(--green); }
 label { display: block; font-size: .88rem; font-weight: 750; }
 textarea, input[type="text"] { display: block; width: 100%; margin-top: .4rem; border: 1px solid #aebfa7; border-radius: 11px; background: #fbfcf7; color: var(--ink); padding: .68rem .75rem; font: inherit; font-size: 1rem; font-weight: 400; line-height: 1.45; }
 textarea { resize: vertical; }
@@ -64,10 +65,14 @@ textarea::placeholder, input::placeholder { color: #55685b; }
 #results { margin-top: 1.65rem; scroll-margin-top: 1rem; }
 .overview { margin-bottom: .75rem; }
 .overview p { margin-top: .42rem; line-height: 1.48; }
+.alerts { margin-bottom: .75rem; background: #fff1ee; border-color: #e6b8ae; color: #612015; }
+.alerts ul { margin: .55rem 0 0; padding-left: 1.3em; }
+.alerts li { margin-bottom: .3rem; line-height: 1.45; }
 .type { display: inline-block; padding: .31rem .62rem; border-radius: 100px; background: #ebf2dc; color: #254d35; font-size: .875rem; font-weight: 750; }
 .result-grid { gap: .75rem; }
 .today { background: #edf4df; }
 .deadline { background: #fff3d7; border-color: #e8d7a9; color: #513711; }
+.deadline.overdue { background: #fff1ee; border-color: #e6b8ae; color: #612015; }
 .deadline.neutral { background: var(--paper); border-color: var(--line); color: var(--ink); }
 .result-grid .eyebrow { margin-bottom: .38rem; }
 .today ol, .deadline ul { margin: .55rem 0 0; padding-left: 1.3em; }
@@ -82,7 +87,7 @@ textarea::placeholder, input::placeholder { color: #55685b; }
 .info dd { margin: .16rem 0 0; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
 .message-grid { margin-top: 1rem; }
 .message-grid article { min-width: 0; }
-.message-grid textarea { min-height: 11rem; }
+.message-grid textarea { min-height: 13.5rem; }
 .message-actions { margin-top: .5rem; }
 .message-hint { margin: .2rem 0 0; }
 .restart { display: flex; justify-content: center; margin-top: 1rem; }

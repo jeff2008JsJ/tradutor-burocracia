@@ -66,11 +66,20 @@ function remaining(days) {
   return `Falta${days === 1 ? " 1 dia" : `m ${days} dias`} corrido${days === 1 ? "" : "s"}.`;
 }
 
-function updateMessage({ text, link, status, copy }) {
+function resetCopyButton(message) {
+  if (message.copyTimer) clearTimeout(message.copyTimer);
+  message.copyTimer = undefined;
+  message.copy.textContent = "Copiar";
+  message.copy.classList.remove("copied");
+}
+
+function updateMessage(message) {
+  const { text, link, status, copy } = message;
   const value = maskTaxIds(text.value.trim(), { preserveBarePhone: true });
   if (value) link.href = `https://wa.me/?text=${encodeURIComponent(value)}`;
   else link.removeAttribute("href");
   copy.disabled = !value;
+  resetCopyButton(message);
   status.textContent = "";
 }
 
@@ -90,10 +99,13 @@ function translateDocument() {
     return;
   }
   result = analyze(documentText.value);
-  const { doc, deadline, candidate, earlierDeadlines, fields, terms } = result;
+  const { doc, alerts, deadline, candidate, otherDeadlines, fields, terms } = result;
   byId("doc-type").textContent = doc.name;
   byId("summary").textContent = doc.summary;
+  byId("alerts-card").hidden = !alerts.length;
+  renderList("alerts", alerts);
   renderList("steps", doc.steps);
+  byId("deadline-card").classList.toggle("overdue", Boolean(deadline && deadline.days < 0));
   byId("deadline-card").classList.toggle("neutral", !deadline);
   byId("deadline-title").textContent = deadline
     ? "Prazo que você não pode perder"
@@ -105,7 +117,7 @@ function translateDocument() {
     : candidate
       ? `Não reconheci esta data como prazo. ${remaining(candidate.days)} Confira no original se ela é uma data-limite.`
       : "Não encontrei uma data-limite no texto. Confira o original ou pergunte a quem enviou.";
-  renderList("other-deadlines", earlierDeadlines.map(({ label, days }) => `Prazo anterior: ${label}. ${remaining(days)}`));
+  renderList("other-deadlines", otherDeadlines.map(({ label, days }) => `${days < 0 ? "Prazo anterior" : "Outro prazo"}: ${label}. ${remaining(days)}`));
   renderDefinitions("fields", fields);
   renderDefinitions("terms", terms);
   generateMessages();
@@ -168,16 +180,37 @@ byId("file").addEventListener("change", photoChanged);
 name.addEventListener("input", generateMessages);
 details.addEventListener("input", generateMessages);
 
+async function copyText(message) {
+  const value = message.text.value;
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(value);
+      return true;
+    } catch {
+      // Fall through to legacy copy fallback.
+    }
+  }
+  message.text.focus();
+  message.text.select();
+  try {
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  }
+}
+
 for (const message of messages) {
   message.text.addEventListener("input", () => updateMessage(message));
   message.copy.addEventListener("click", async () => {
     message.text.value = maskTaxIds(message.text.value, { preserveBarePhone: true });
-    try {
-      await navigator.clipboard.writeText(message.text.value);
-      message.status.textContent = "Mensagem copiada!";
-    } catch {
-      message.text.focus();
-      message.text.select();
+    const copied = await copyText(message);
+    if (copied) {
+      resetCopyButton(message);
+      message.copy.textContent = "Copiado!";
+      message.copy.classList.add("copied");
+      message.status.textContent = "Mensagem copiada! Cole no WhatsApp oficial.";
+      message.copyTimer = setTimeout(() => resetCopyButton(message), 2500);
+    } else {
       message.status.textContent = "Texto selecionado. Use a opção de copiar do seu aparelho.";
     }
   });
