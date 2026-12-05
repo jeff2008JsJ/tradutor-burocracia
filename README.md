@@ -36,10 +36,10 @@ Rode `npm run gerar-codigo` para gerar um código e seu hash. Adicione **somente
 
 O limite e o desbloqueio usam o armazenamento local do navegador e podem ser contornados. Códigos podem ser reutilizados ou compartilhados; um acesso não é transferido automaticamente para outro navegador. Para cobrar e controlar acesso com segurança, use autenticação e validação do lado do servidor, com um webhook do provedor de pagamento.
 
-## Publicar no GitHub Pages
+## Publicar no Netlify
 
-No repositório, abra **Settings → Pages** e selecione **GitHub Actions** em **Source**. O workflow testa e publica `dist/` em pushes para `main`, com base `/tradutor-burocracia/`; também pode ser disparado manualmente a partir de `main`. A URL esperada é <https://jeff2008jsj.github.io/tradutor-burocracia/>.
+1. No Netlify, escolha **Add new project → Import an existing project → GitHub**.
+2. Autorize o acesso ao repositório `jeff2008JsJ/tradutor-burocracia` e selecione `main` como branch de produção. O repositório pode continuar privado; a autorização é dada ao Netlify sem tornar o código público.
+3. Clique em **Deploy**. O arquivo `netlify.toml` já configura o Node.js 24, o comando `npm run build` e a pasta de publicação `dist`. Mantenha a base padrão do Vite (`/`): não é necessário definir `VITE_BASE_PATH`.
 
-Para publicar a partir de um repositório privado, é necessário um plano do GitHub que ofereça Pages para repositórios privados. O site Pages normalmente é público, mesmo se o repositório for privado.
-
-Antes de ativar pagamentos no site público, avalie os [limites do GitHub Pages](https://docs.github.com/pt/pages/getting-started-with-github-pages/github-pages-limits): o serviço não é permitido para hospedar um site voltado principalmente a transações comerciais ou a oferecer software comercial como serviço. Se for esse o caso, use uma hospedagem que permita comercializar o app.
+Após a primeira publicação bem-sucedida, o Netlify exibe o endereço público `*.netlify.app` no painel do projeto. Novos commits em `main` disparam uma publicação automaticamente.
