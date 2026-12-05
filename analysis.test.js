@@ -223,6 +223,21 @@ test("keeps an explicit scheduling cutoff after the discharge date in a return i
   for (const message of whatsappMessages(result, "", "")) assert.match(message, /22\/05\/2026/);
 });
 
+test("does not use a medical leave end date as the return cutoff", () => {
+  const instruction = "Retorno em 7 dias úteis após a alta (01/05/2026)";
+  for (const label of ["afastamento", "licença", "licença médica", "atestado", "atestado válido", "afastamento prorrogado"]) {
+    const text = `Guia de retorno\n${instruction}, ${label} até 08/05/2026`;
+    const result = analyze(text, today);
+    assert.equal(result.deadline, null, label);
+    assert.equal(result.candidate, null, label);
+    assert.deepEqual(result.relativeDeadlines, [instruction], label);
+    for (const message of whatsappMessages(result, "", "")) assert.doesNotMatch(message, /08\/05\/2026|Prazo vencido/);
+    const withCutoff = analyze(`${text}, agendar até 22/05/2026`, today);
+    assert.equal(formatDeadline(withCutoff.deadline), "Agendar até 22/05/2026", label);
+    assert.deepEqual(withCutoff.otherDeadlines, [], label);
+  }
+});
+
 test("keeps an independent confirmed deadline when a scheduling option has the same date", () => {
   const result = analyze("Guia de retorno\nAgendar até 22/05/2026 ou 30/05/2026\nPrazo para entregar documentos: 22/05/2026", today);
   assert.equal(result.deadline?.label, "22/05/2026");

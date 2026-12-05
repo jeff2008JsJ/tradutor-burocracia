@@ -165,6 +165,7 @@ const NEGATED_FIXED_RETURN = new RegExp(String.raw`\b${NEGATION}(?:${RETURN_ACTI
 const DEADLINE = /\b(prazo|data limite|vencimento|vence(?: em)?|pagar ate|defesa ate|recurso(?:\s+(?:a|na|para(?:\s+a)?))?\s+jari|recurso ate|responder ate|entregar ate|comparecer ate|cancelar ate|cancelamento ate|validade|vigencia ate|retorno ate|nao receber apos|indicacao do condutor|fici ate|jari ate)\b/;
 const VENCIMENTO = /\b(vencimento|vence(?: em)?)\b/;
 const UNTIL_DATE = /\bate(?:\s+(?:o\s+)?dia)?\s*$/;
+const MEDICAL_LEAVE_END = new RegExp(String.raw`\b(?:afastamento|licenca|atestado)(?:\s+(?:medic[oa]|laboral|do trabalho|valid[oa]|vigente|prorrogad[oa]))*\s+${UNTIL_DATE.source}`);
 const DIRECT_DEADLINE = /(?:\bvence(?:\s+em)?|:)\s*$/;
 const EXTENSION = /\b(?:prorrogad[oa]s?|prorrogacao)(?:\s+do\s+prazo)?\s+ate\b/;
 const DATE_ALTERNATIVE = /^(?:[,/]\s*|(?:,\s*)?(?:ou|e)\s*)$/;
@@ -244,10 +245,11 @@ function datesFrom(text, now, isMedical, excludedDates) {
       const hasDeadlineLabel = DEADLINE.test(dateContext) || (hasRelativeDuration && hasUntilMarker);
       const hasDirectMarker = hasUntilMarker || DIRECT_DEADLINE.test(dateContext);
       const isReference = DATE_REFERENCE.test(dateContext);
-      const historical = startsValidity || Boolean(anchorsDuration) || NON_DEADLINE.test(normalizedContext);
+      const isLeaveEnd = isMedical && MEDICAL_LEAVE_END.test(dateContext);
+      const historical = startsValidity || Boolean(anchorsDuration) || isLeaveEnd || NON_DEADLINE.test(normalizedContext);
       const endsValidity = match.index === validityEnd;
       const moveDeadline = pendingDeadline && hasDirectMarker && !hasDeadlineLabel && !historical && !lastRelative && !endsValidity;
-      const explicit = !startsValidity && !anchorsDuration && Boolean(endsValidity || hasDeadlineLabel || purpose || moveDeadline || extendsDeadline);
+      const explicit = !startsValidity && !anchorsDuration && !isLeaveEnd && Boolean(endsValidity || hasDeadlineLabel || purpose || moveDeadline || extendsDeadline);
       const isDueDate = explicit && Boolean(VENCIMENTO.test(dateContext) || (moveDeadline && pendingDeadline.isDueDate) || (extendsDeadline && clauseDeadline?.isDueDate));
       if (moveDeadline) pendingDeadline.explicit = false;
       if (explicit && extendsDeadline && clauseDeadline) clauseDeadline.explicit = false;
