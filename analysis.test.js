@@ -30,6 +30,14 @@ test("does not call a collection date or an unlabeled date a deadline", () => {
   assert.equal(analyze("Hemograma\nColeta: 14/05/2026", today).candidate, null);
 });
 
+test("uses the end, not the start, of a contract validity range", () => {
+  for (const period of ["Vigência de 03/06/2026 a 30/06/2026", "Prazo de vigência: 03/06/2026 até 30/06/2026"]) {
+    const result = analyze(`Contrato\n${period}\nVencimento: 11/06/2026`, today);
+    assert.equal(result.deadline.label, "30/06/2026");
+    assert.deepEqual(result.earlierDeadlines.map(({ label }) => label), ["11/06/2026"]);
+  }
+});
+
 test("explains exam terms without interpreting results or adding results to WhatsApp", () => {
   const result = analyze("Hemograma\nGlicose: 232 mg/dL\nColesterol LDL/HDL\nTSH\nReferência: 100 mg/dL\nAlterada", today);
   assert.equal(result.doc.name, "Exame médico");

@@ -104,6 +104,8 @@ const glossary = [
 const DATE = /\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})\b/g;
 const DEADLINE = /\b(prazo|data limite|vencimento|vence|pagar ate|defesa ate|responder ate|entregar ate|comparecer ate|validade|vigencia ate|retorno ate)\b/;
 const NON_DEADLINE = /\b(emissao|coleta|nascimento|realizacao|autuacao em|publicacao|assinatura|infracao em)\b/;
+const VALIDITY_START = /\bvigencia\b\s*:?\s*(?:de\b)?$/;
+const RANGE_SEPARATOR = /^\s*(?:a|ate|[-–—])\s*$/;
 const dayNumber = (year, month, day) => Date.UTC(year, month - 1, day) / 86400000;
 
 function datesFrom(text, now) {
@@ -111,18 +113,23 @@ function datesFrom(text, now) {
   const dates = new Map();
   const lines = text.split(/\r?\n/);
   for (const [index, line] of lines.entries()) {
+    const matches = [...line.matchAll(DATE)];
     let lastEnd = 0;
-    for (const match of line.matchAll(DATE)) {
+    let validityEnd;
+    for (const [position, match] of matches.entries()) {
       const [, d, m, y] = match;
       const epoch = dayNumber(+y, +m, +d);
       const valid = new Date(epoch * 86400000);
       const prefix = line.slice(lastEnd, match.index).trim();
       lastEnd = match.index + match[0].length;
-      if (+y < 1900 || valid.getUTCMonth() + 1 !== +m || valid.getUTCDate() !== +d) continue;
       const previous = lines[index - 1]?.trim() ?? "";
       const context = normalize(prefix || (line.trimStart().startsWith(match[0]) && ![...previous.matchAll(DATE)].length ? previous : ""));
-      const explicit = DEADLINE.test(context);
-      const date = { label: `${d.padStart(2, "0")}/${m.padStart(2, "0")}/${y}`, days: epoch - today, explicit, historical: !explicit && NON_DEADLINE.test(context) };
+      const next = matches[position + 1];
+      const startsValidity = Boolean(next) && VALIDITY_START.test(context) && RANGE_SEPARATOR.test(normalize(line.slice(lastEnd, next.index)));
+      if (startsValidity) validityEnd = next.index;
+      if (+y < 1900 || valid.getUTCMonth() + 1 !== +m || valid.getUTCDate() !== +d) continue;
+      const explicit = !startsValidity && (match.index === validityEnd || DEADLINE.test(context));
+      const date = { label: `${d.padStart(2, "0")}/${m.padStart(2, "0")}/${y}`, days: epoch - today, explicit, historical: !explicit && (startsValidity || NON_DEADLINE.test(context)) };
       const existing = dates.get(date.label);
       if (!existing || explicit || (existing.historical && !date.historical)) dates.set(date.label, date);
     }
