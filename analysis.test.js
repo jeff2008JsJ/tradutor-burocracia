@@ -168,10 +168,21 @@ test("redacts bare CPFs after number labels or whitespace, including line breaks
 
 test("keeps phone numbers separated from CPF labels by blank lines or other text", () => {
   const options = { preserveBarePhone: true };
-  for (const text of ["Mencione CPF\n\n11987654321", "CPF nº:\r\n \t\r\n11987654321", "CPF:\nContato: 11987654321", "CPF\nnº\n11987654321"]) {
+  for (const text of ["Mencione CPF\n\n11987654321", "CPF nº:\r\n \t\r\n11987654321", "CPF:\nContato: 11987654321", "CPF\n\nnº\n11987654321", "CPF\nnº\n\n11987654321"]) {
     assert.equal(maskTaxIds(text, options), text);
     assert.equal(Object.fromEntries(analyze(text, today).fields).CPF, undefined);
   }
   assert.equal(maskTaxIds("CPF\r\nnº 12345678909", options), "CPF\r\nnº [documento oculto]");
   assert.equal(maskTaxIds("CPF:\n12345678909", options), "CPF:\n[documento oculto]");
+});
+
+test("redacts CPFs when the label, number marker, and number occupy consecutive lines", () => {
+  const options = { preserveBarePhone: true };
+  for (const marker of ["nº", "n°", "número"]) {
+    const label = `CPF\n${marker}\n`;
+    for (const number of ["12345678909", "123.456.789-09"]) {
+      assert.equal(maskTaxIds(label + number, options), label + "[documento oculto]");
+      assert.equal(Object.fromEntries(analyze(label + number, today).fields).CPF, "***.***.***-**");
+    }
+  }
 });
