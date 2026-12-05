@@ -11,6 +11,21 @@ function textLength(text) {
   return (text.match(/[\p{L}\p{N}]/gu) ?? []).length;
 }
 
+function formLines(annotations) {
+  const lines = new Set();
+  for (const field of annotations) {
+    if (field.subtype !== "Widget" || field.password) continue;
+    if (field.fieldType === "Btn" && !(field.checkBox && field.fieldValue === field.exportValue
+      || field.radioButton && field.fieldValue === field.buttonValue)) continue;
+    const values = [field.fieldValue].flat().filter((value) => typeof value === "string" && value.trim())
+      .map((value) => field.options?.find(({ exportValue }) => exportValue === value)?.displayValue ?? value.trim());
+    if (!values.length) continue;
+    const label = (field.alternativeText?.trim() || field.fieldName?.trim())?.replace(/:+$/, "");
+    lines.add(label ? `${label}: ${values.join(", ")}` : values.join(", "));
+  }
+  return [...lines];
+}
+
 export async function extractPdfPages(pdf, readPageImage, onProgress) {
   const pages = [];
   const pageCount = Math.min(pdf.numPages, maxPdfPages);
@@ -32,7 +47,9 @@ export async function extractPdfPages(pdf, readPageImage, onProgress) {
           lowConfidence ||= ocr.confidence < lowConfidenceThreshold;
         }
       }
-      if (text) pages.push(text);
+      const fields = formLines(await page.getAnnotations());
+      const pageText = [text, ...fields].filter(Boolean).join("\n");
+      if (pageText) pages.push(pageText);
     } finally {
       page.cleanup();
     }

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { analyze } from "./analysis.js";
 import { extractPdfPages, isPdf, processPdf } from "./pdf.js";
 
 test("accepts PDFs by MIME type or case-insensitive file extension", () => {
@@ -25,6 +26,7 @@ test("extracts native text and uses OCR for scanned pages in order, respecting t
       return {
         number,
         getTextContent: async () => ({ items: pageItems[number - 1] ?? [{ str: "Página sem necessidade de OCR" }] }),
+        getAnnotations: async () => [],
         cleanup: () => cleaned.push(number),
       };
     },
@@ -48,6 +50,30 @@ test("extracts native text and uses OCR for scanned pages in order, respecting t
     totalPages: 12,
     lowConfidence: true,
   });
+});
+
+test("includes filled AcroForm values even when the native text skips OCR", async () => {
+  const deadlineField = { subtype: "Widget", fieldType: "Tx", fieldName: "data_1", alternativeText: "Vencimento", fieldValue: "18/12/2026" };
+  const pdf = {
+    numPages: 1,
+    getPage: async () => ({
+      getTextContent: async () => ({ items: [{ str: "Conta de energia elétrica" }] }),
+      getAnnotations: async () => [
+        deadlineField,
+        deadlineField,
+        { subtype: "Widget", fieldType: "Ch", fieldName: "Plano", fieldValue: ["basico"],
+          options: [{ exportValue: "basico", displayValue: "Básico" }] },
+        { subtype: "Widget", fieldType: "Tx", fieldName: "Vazio", fieldValue: " " },
+        { subtype: "Widget", fieldType: "Tx", fieldName: "Senha", password: true, fieldValue: "exemplo" },
+        { subtype: "Link", fieldValue: "Ignorar" },
+      ],
+      cleanup() {},
+    }),
+  };
+
+  const { text } = await extractPdfPages(pdf, () => assert.fail("Native text should skip OCR"), () => {});
+  assert.equal(text, "Conta de energia elétrica\nVencimento: 18/12/2026\nPlano: Básico");
+  assert.equal(analyze(text, new Date(2026, 11, 5)).deadline?.label, "18/12/2026");
 });
 
 function view(readPdf) {
