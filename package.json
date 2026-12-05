@@ -1,0 +1,21 @@
+{
+  "name": "tradutor-burocracia",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "test": "node --test",
+    "build": "vite build",
+    "start": "sirv dist --host 0.0.0.0 --port 4173"
+  },
+  "dependencies": {
+    "@tesseract.js-data/por": "1.0.0",
+    "sirv-cli": "3.0.1",
+    "tesseract.js": "7.0.0",
+    "tesseract.js-core": "7.0.0"
+  },
+  "devDependencies": {
+    "vite": "8.4.1"
+  }
+}

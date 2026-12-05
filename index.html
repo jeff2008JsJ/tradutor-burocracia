@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7ed">
+  <meta name="description" content="Entenda multas, contas, contratos e exames em português simples.">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+  <title>Descomplica — Tradutor de burocracia por foto</title>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell header-inner">
+      <a class="brand" href="./" aria-label="Descomplica, início"><img src="/icon.svg" alt="" width="36" height="36">Descomplica<span>.</span></a>
+      <span class="header-tag">PORTUGUÊS SEM BUROCRACIA</span>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="hero" aria-labelledby="title">
+      <div>
+        <p class="eyebrow"><span></span> TRADUTOR DE BUROCRACIA POR FOTO</p>
+        <h1 id="title">Seu documento,<br> <em>sem complicação.</em></h1>
+        <p class="intro">Fotografe uma conta, multa, contrato ou exame. Entenda o que diz, o que fazer hoje e qual prazo merece atenção.</p>
+      </div>
+      <div class="illustration" aria-hidden="true">
+        <svg viewBox="0 0 256 172" fill="none">
+          <path d="M30 137H216M30 42H216M63 18V152M145 18V152M195 18V152" stroke="#456858" stroke-width="1" stroke-dasharray="3 6"/>
+          <circle cx="128" cy="84" r="65" fill="#244e3c"/>
+          <rect x="88" y="30" width="76" height="111" rx="9" transform="rotate(12 88 30)" fill="#94ba80"/>
+          <rect x="73" y="33" width="82" height="113" rx="9" transform="rotate(-8 73 33)" fill="#f4f2db"/>
+          <path d="m93 55 39-6m-37 19 47-7m-45 19 35-5m-32 16 44-7m-42 18 25-4" stroke="#88a891" stroke-width="3" stroke-linecap="round"/>
+          <path d="M62 54V35a10 10 0 0 1 10-10h17m64 0h17a10 10 0 0 1 10 10v19M62 112v19a10 10 0 0 0 10 10h17m64 0h17a10 10 0 0 0 10-10v-19" stroke="#d8ee9e" stroke-width="2" stroke-linecap="round"/>
+          <rect x="149" y="102" width="63" height="34" rx="17" fill="#d8ee9e"/>
+          <path d="m171 119 6 6 12-13" stroke="#174733" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M209 46v14m-7-7h14M42 98v10m-5-5h10" stroke="#d8ee9e" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </div>
+    </section>
+
+    <section class="card input-card" aria-labelledby="input-title">
+      <div class="section-heading">
+        <span class="step-number" aria-hidden="true">01</span>
+        <div><h2 id="input-title">Adicione o documento</h2><p>Use uma foto nítida ou cole o texto.</p></div>
+      </div>
+      <div class="workspace">
+        <div class="upload-panel">
+          <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h4l2-3h4l2 3h4a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></svg>
+          <strong>O documento inteiro na foto</strong>
+          <p>Procure um lugar iluminado e evite sombras.</p>
+          <div class="upload-actions">
+            <button type="button" id="take-photo" class="button secondary">Tirar foto</button>
+            <button type="button" id="choose-photo" class="button secondary">Escolher foto</button>
+          </div>
+          <input id="camera" type="file" accept="image/*" capture="environment" hidden>
+          <input id="file" type="file" accept="image/*" hidden>
+          <p id="photo-status" role="status" class="status"></p>
+        </div>
+        <div class="text-panel">
+          <label for="document-text">Texto do documento</label>
+          <textarea id="document-text" rows="5" placeholder="Cole o texto aqui. Se usar uma foto, o texto lido aparece neste campo." spellcheck="false"></textarea>
+          <p class="field-note">Confira e corrija a leitura antes de traduzir.</p>
+        </div>
+      </div>
+      <div class="input-actions">
+        <button type="button" class="button primary" id="translate" disabled>Traduzir documento <span aria-hidden="true">→</span></button>
+        <button type="button" class="button secondary" id="example">Testar com um exemplo</button>
+      </div>
+      <p class="privacy"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg> A foto e o texto são processados no seu navegador, sem envio para um servidor.</p>
+    </section>
+
+    <section id="results" hidden aria-labelledby="results-title">
+      <div class="section-heading results-heading">
+        <span class="step-number" aria-hidden="true">02</span>
+        <div><h2 id="results-title" tabindex="-1">Seu documento em português simples</h2><p>Leitura automática: compare as informações com o original.</p></div>
+      </div>
+      <div class="card overview"><span class="type" id="doc-type"></span><p id="summary"></p></div>
+      <div class="result-grid">
+        <article class="card today"><p class="eyebrow"><span></span> PRÓXIMOS PASSOS</p><h3>O que fazer hoje</h3><ol id="steps"></ol></article>
+        <article class="card deadline"><p class="eyebrow"><span></span> FIQUE DE OLHO</p><h3>Prazo que você não pode perder</h3><p class="date" id="deadline-date"></p><p id="deadline-note"></p><ul id="other-deadlines" hidden></ul></article>
+      </div>
+      <div class="result-grid extra-results">
+        <article class="card info" id="fields-card"><h3>Dados encontrados</h3><dl id="fields"></dl></article>
+        <article class="card info" id="terms-card"><h3>O que esses termos querem dizer?</h3><dl id="terms"></dl></article>
+      </div>
+      <section class="card messages" aria-labelledby="messages-title">
+        <div class="section-heading">
+          <span class="step-number" aria-hidden="true">03</span>
+          <div><h2 id="messages-title">Mensagens para WhatsApp</h2><p>Personalize e revise antes de enviar ao contato oficial. Isso não substitui um recurso formal.</p></div>
+        </div>
+        <div class="personalize">
+          <label>Seu nome (opcional)<input id="name" type="text" placeholder="Como quer se apresentar" autocomplete="name" maxlength="100"></label>
+          <label>Detalhes (opcional)<input id="details" type="text" placeholder="Ex.: Não reconheço este valor" maxlength="500"></label>
+        </div>
+        <p class="field-note">CPF e CNPJ identificados são ocultados. Evite incluir números de documento, dados bancários ou resultados de exames. Alterar os campos acima recria os dois textos.</p>
+        <div class="result-grid message-grid">
+          <article>
+            <label for="contest-text">Contestação</label>
+            <textarea id="contest-text" rows="8"></textarea>
+            <div class="message-actions"><button type="button" class="button secondary" id="contest-copy">Copiar</button><a class="button primary" id="contest-link" target="_blank" rel="noopener noreferrer">Abrir no WhatsApp</a></div>
+            <p class="status" id="contest-status" role="status"></p>
+          </article>
+          <article>
+            <label for="reply-text">Resposta</label>
+            <textarea id="reply-text" rows="8"></textarea>
+            <div class="message-actions"><button type="button" class="button secondary" id="reply-copy">Copiar</button><a class="button primary" id="reply-link" target="_blank" rel="noopener noreferrer">Abrir no WhatsApp</a></div>
+            <p class="status" id="reply-status" role="status"></p>
+          </article>
+        </div>
+      </section>
+    </section>
+    <noscript><p>Ative o JavaScript para ler e traduzir seu documento no navegador.</p></noscript>
+  </main>
+  <footer class="shell"><p>Esta ferramenta não substitui orientação jurídica ou médica.</p><a href="https://app.devin.ai/sessions/daa6fbd24c634054b23357ee590b7e27">Pedir mudanças ↗</a></footer>
+  <script type="module" src="/main.js"></script>
+</body>
+</html>
