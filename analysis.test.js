@@ -74,6 +74,11 @@ test("preserves negative currency amounts in extracted fields and messages", () 
   assert.match(whatsappMessages(credit, "", "")[0], /Valor informado: -R\$ 50,00/);
 });
 
+test("treats a spaced dash before R$ as a list marker, not a minus sign", () => {
+  const result = analyze("Boleto\n- R$ 150,00\n-R$ 25,00\nR$ -12,75", today);
+  assert.deepEqual(result.amounts, ["R$ 150,00", "-R$ 25,00", "-R$ 12,75"]);
+});
+
 test("identifies the INSS from the header without mistaking the beneficiary for the issuer", () => {
   const result = analyze("Notificação do INSS\nBeneficiário: Maria Oliveira", today);
   assert.equal(Object.fromEntries(result.fields).Emissor, "INSS");
