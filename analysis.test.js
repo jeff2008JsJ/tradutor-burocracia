@@ -68,6 +68,15 @@ test("keeps the date immediately after vence em when a later reference date foll
   assert.deepEqual(result.earlierDeadlines, []);
 });
 
+test("replaces an earlier due date with an explicit extension", () => {
+  for (const extension of ["prorrogado até", "prorrogação até"]) {
+    const result = analyze(`Pagamento vence em 20/05/2026, ${extension} 30/05/2026`, today);
+    assert.equal(result.deadline.label, "30/05/2026");
+    assert.deepEqual(result.earlierDeadlines, []);
+    assert.match(whatsappMessages(result, "", "")[1], /Data indicada no documento: 30\/05\/2026\./);
+  }
+});
+
 test("recognizes a relative deadline with a parenthesized written duration", () => {
   for (const text of [
     "Prazo de 7 (sete) dias úteis a partir de 14 de maio de 2026",

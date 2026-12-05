@@ -116,6 +116,7 @@ const CLAUSE_BOUNDARY = /[;!?]|\.(?=\s|$)/;
 const DEADLINE = /\b(prazo|data limite|vencimento|vence|pagar ate|defesa ate|responder ate|entregar ate|comparecer ate|cancelar ate|cancelamento ate|validade|vigencia ate|retorno ate)\b/;
 const UNTIL_DATE = /\bate(?:\s+(?:o\s+)?dia)?\s*$/;
 const DIRECT_DEADLINE = /(?:\bvence(?:\s+em)?|:)\s*$/;
+const EXTENSION = /\b(?:prorrogad[oa]s?|prorrogacao)(?:\s+do\s+prazo)?\s+ate\b/;
 const NON_DEADLINE = /\b(emissao|coleta|nascimento|realizacao|autuacao em|publicacao|assinatura|infracao em)\b/;
 const COUNT_WORD = "(?:um|uma|dois|duas|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|catorze|quatorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento)";
 const DURATION = String.raw`(?:\d+(?:\s*\(\s*\p{L}+(?:\s+\p{L}+)*\s*\))?|${COUNT_WORD}(?:\s+e\s+${COUNT_WORD})*)\s+(?:horas?|dias?|semanas?|m[eê]s(?:es)?)\b`;
@@ -141,6 +142,7 @@ function datesFrom(text, now) {
     let lastEnd = 0;
     let validityEnd;
     let pendingDeadline;
+    let clauseDeadline;
     let hasRelativeDuration = false;
     for (const [position, match] of matches.entries()) {
       const [, d, numericMonth, writtenMonth, y] = match;
@@ -153,6 +155,7 @@ function datesFrom(text, now) {
       const clauses = (prefix || (line.trimStart().startsWith(match[0]) && ![...previous.matchAll(DATE)].length ? previous : "")).split(CLAUSE_BOUNDARY);
       if (clauses.length > 1) {
         pendingDeadline = undefined;
+        clauseDeadline = undefined;
         hasRelativeDuration = false;
       }
       const context = clauses.at(-1);
@@ -166,15 +169,18 @@ function datesFrom(text, now) {
       const anchorsDuration = lastRelative && isAnchorPrefix(afterRelative);
       const dateContext = normalize(afterRelative);
       const hasUntilMarker = UNTIL_DATE.test(dateContext);
+      const extendsDeadline = hasUntilMarker && EXTENSION.test(dateContext);
       const hasDeadlineLabel = DEADLINE.test(dateContext) || (hasRelativeDuration && hasUntilMarker);
       const hasDirectMarker = hasUntilMarker || DIRECT_DEADLINE.test(dateContext);
       const historical = startsValidity || Boolean(anchorsDuration) || NON_DEADLINE.test(normalize(context));
       const endsValidity = match.index === validityEnd;
       const moveDeadline = pendingDeadline && hasDirectMarker && !hasDeadlineLabel && !historical && !lastRelative && !endsValidity;
-      const explicit = !startsValidity && !anchorsDuration && Boolean(endsValidity || hasDeadlineLabel || moveDeadline);
+      const explicit = !startsValidity && !anchorsDuration && Boolean(endsValidity || hasDeadlineLabel || moveDeadline || extendsDeadline);
       if (moveDeadline) pendingDeadline.explicit = false;
+      if (explicit && extendsDeadline && clauseDeadline) clauseDeadline.explicit = false;
       const date = { label: `${d.padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`, days: epoch - today, explicit, historical: !explicit && historical };
       if (explicit || historical || lastRelative) pendingDeadline = explicit && !endsValidity && !hasDirectMarker ? date : undefined;
+      if (explicit) clauseDeadline = date;
       lineDates.push(date);
     }
     for (const date of lineDates) {
