@@ -109,3 +109,12 @@ test("redacts tax IDs embedded in every source of a WhatsApp draft", () => {
   }
   assert.equal(maskTaxIds("CPF 12345678901; código 012345678901234"), "CPF [documento oculto]; código 012345678901234");
 });
+
+test("detects and redacts an OCR CPF written in groups separated by spaces", () => {
+  const result = analyze("Boleto\nEmpresa: Teste (CPF 123 456 789 09)", today);
+  assert.equal(Object.fromEntries(result.fields).CPF, "***.***.***-**");
+  for (const message of whatsappMessages(result, "", "")) {
+    assert.match(message, /CPF \[documento oculto\]/);
+    assert.doesNotMatch(message, /123 456 789 09/);
+  }
+});

@@ -12,6 +12,7 @@ export function exampleText(now = new Date()) {
 
 const normalize = (text) => text.normalize("NFD").replace(/\p{Mark}/gu, "").toLowerCase();
 const INSS_HEADER = /^(?:inss\b|instituto nacional do seguro social\b|(?:notificacao|comunicado|carta|intimacao)\b.*\b(?:inss|instituto nacional do seguro social)\b)/;
+const FORMATTED_CPF = /(?<!\d)(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{3}[ \t\u00a0]+\d{3}[ \t\u00a0]+\d{3}[ \t\u00a0]+\d{2})(?!\d)/;
 
 const documents = [
   {
@@ -167,7 +168,7 @@ export function analyze(text, now = new Date()) {
   const reference = text.match(/\b(?:protocolo|auto de infra[çc][ãa]o)(?:[ \t]+(?:n[úu]mero|n[.º°o]+))?[ \t]*[:#-]?[ \t]*([a-z0-9./-]*\d[a-z0-9./-]*)/i)?.[1];
   const amountMatches = text.matchAll(/(?:([-−])[ \t]*)?R\$[ \t]*([-−])?[ \t]*(\d+(?:\.\d{3})*(?:,\d{2})?)(?!\d)/g);
   const amounts = [...new Set([...amountMatches].map(([, before, after, value]) => `${before || after ? "-" : ""}R$ ${value}`))];
-  const cpf = /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\bcpf[ \t]*:?[ \t]*\d{11}\b/i.test(text);
+  const cpf = FORMATTED_CPF.test(text) || /\bcpf[ \t]*:?[ \t]*\d{11}\b/i.test(text);
   const cnpj = /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b|\bcnpj[ \t]*:?[ \t]*\d{14}\b/i.test(text);
   const barcode = text.match(/\b\d{5}\.\d{5}\s+\d{5}\.\d{6}\s+\d{5}\.\d{6}\s+\d\s+\d{14}\b|\b(?:\d{11}[- ]?\d\s+){3}\d{11}[- ]?\d\b|\b\d{47,48}\b/)?.[0]?.replace(/\s+/g, " ");
   const fields = [
@@ -183,7 +184,9 @@ export function analyze(text, now = new Date()) {
 }
 
 export function maskTaxIds(text) {
-  return text.replace(/(?<!\d)(?:\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{3}\.\d{3}\.\d{3}-\d{2}|\d{14}|\d{11})(?!\d)/g, "[documento oculto]");
+  return text
+    .replaceAll(new RegExp(FORMATTED_CPF, "g"), "[documento oculto]")
+    .replace(/(?<!\d)(?:\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{14}|\d{11})(?!\d)/g, "[documento oculto]");
 }
 
 export function whatsappMessages(result, name, details) {
