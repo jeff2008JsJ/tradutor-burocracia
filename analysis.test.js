@@ -39,7 +39,7 @@ test("reads a written cancellation deadline without promoting an unrelated date"
   assert.equal(analyze("Cancelar até 8 de MARÇO de 2026", today).deadline.label, "08/03/2026");
 });
 
-test("prefers the date after a deadline label's colon or the last date without one", () => {
+test("prefers the date after a deadline label's colon or até marker", () => {
   for (const [text, days] of [
     ["Prazo para contestar a cobrança de 18 de maio de 2026: 30/05/2026", 18],
     ["Prazo para contestar a cobrança de 18 de maio de 2026 até 30/05/2026", 18],
@@ -60,6 +60,12 @@ test("highlights relative notice periods without turning an anchor into a deadli
   assert.equal(result.deadline, null);
   assert.deepEqual(result.relativeDeadlines, ["Aviso prévio de 30 dias antes da próxima cobrança", "Prazo de 7 dias úteis a partir de 14/05/2026"]);
   assert.doesNotMatch(whatsappMessages(result, "", "")[1], /Data indicada no documento/);
+});
+
+test("keeps the date immediately after vence em when a later reference date follows", () => {
+  const result = analyze("Pagamento vence em 20/05/2026, conforme fatura de 18/05/2026", today);
+  assert.equal(result.deadline.label, "20/05/2026");
+  assert.deepEqual(result.earlierDeadlines, []);
 });
 
 test("recognizes a relative deadline with a parenthesized written duration", () => {

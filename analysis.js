@@ -114,6 +114,8 @@ const MONTHS = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julh
 const DATE = /\b(\d{1,2})(?:[/.\-](\d{1,2})[/.\-]|\s+de\s+(janeiro|fevereiro|mar[cç]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\s+de\s+)(\d{4})\b/gi;
 const CLAUSE_BOUNDARY = /[;!?]|\.(?=\s|$)/;
 const DEADLINE = /\b(prazo|data limite|vencimento|vence|pagar ate|defesa ate|responder ate|entregar ate|comparecer ate|cancelar ate|cancelamento ate|validade|vigencia ate|retorno ate)\b/;
+const UNTIL_DATE = /\bate(?:\s+(?:o\s+)?dia)?\s*$/;
+const DIRECT_DEADLINE = /(?:\bvence(?:\s+em)?|:)\s*$/;
 const NON_DEADLINE = /\b(emissao|coleta|nascimento|realizacao|autuacao em|publicacao|assinatura|infracao em)\b/;
 const RELATIVE_DEADLINE = /\b(?:prazo\s+de|aviso\s+pr[ée]vio\s+de|anteced[êe]ncia\s+de|em\s+at[ée])\s+(?:(?:no\s+m[ií]nimo|at[ée])\s+)?\d+(?:\s*\(\s*\p{L}+(?:\s+\p{L}+)*\s*\))?\s+(?:horas?|dias?|semanas?|m[eê]s(?:es)?)\b/giu;
 const VALIDITY_START = /\bvigencia\b\s*:?\s*(?:de\b)?$/;
@@ -147,14 +149,17 @@ function datesFrom(text, now) {
       if (+y < 1900 || valid.getUTCMonth() + 1 !== m || valid.getUTCDate() !== +d) continue;
       const lastRelative = [...context.matchAll(RELATIVE_DEADLINE)].at(-1);
       const afterRelative = lastRelative ? context.slice(lastRelative.index + lastRelative[0].length) : context;
-      const hasDeadlineLabel = DEADLINE.test(normalize(afterRelative));
+      const dateContext = normalize(afterRelative);
+      const hasDeadlineLabel = DEADLINE.test(dateContext);
+      const hasUntilMarker = UNTIL_DATE.test(dateContext);
+      const hasDirectMarker = hasUntilMarker || DIRECT_DEADLINE.test(dateContext);
       const historical = startsValidity || NON_DEADLINE.test(normalize(context));
       const endsValidity = match.index === validityEnd;
-      const moveDeadline = pendingDeadline && !pendingDeadline.afterColon && !hasDeadlineLabel && !historical && !lastRelative && !endsValidity;
+      const moveDeadline = pendingDeadline && hasDirectMarker && !hasDeadlineLabel && !historical && !lastRelative && !endsValidity;
       const explicit = !startsValidity && Boolean(endsValidity || hasDeadlineLabel || moveDeadline);
-      if (moveDeadline) pendingDeadline.date.explicit = false;
+      if (moveDeadline) pendingDeadline.explicit = false;
       const date = { label: `${d.padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`, days: epoch - today, explicit, historical: !explicit && historical };
-      pendingDeadline = explicit && !endsValidity ? { date, afterColon: afterRelative.includes(":") } : undefined;
+      if (explicit || historical || lastRelative) pendingDeadline = explicit && !endsValidity && !hasDirectMarker ? date : undefined;
       lineDates.push(date);
     }
     for (const date of lineDates) {
