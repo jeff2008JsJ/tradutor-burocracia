@@ -650,6 +650,7 @@ test("masks labeled CPF and CNPJ before slash-number suffixes, including dotted 
   const samples = [
     ["CPF ", "123.456.789-09", "/2026", "CPF"],
     ["CPF: ", "123.456.789-09", "/1", "CPF"],
+    ["CPF n. - ", "123.456.789-09", "/1", "CPF"],
     ["c.p.f. nº ", "123. 456.789 - 09", " / 1", "CPF"],
     ["CNPJ: ", "12.345.678/0001-90", "/2026", "CNPJ"],
     ["C . N . P . J .: ", "12.345.678/0001 - 90", "/1", "CNPJ"],
@@ -660,6 +661,25 @@ test("masks labeled CPF and CNPJ before slash-number suffixes, including dotted 
     assert.equal(maskTaxIds(text, { preserveBarePhone: true }), label + "[documento oculto]" + suffix);
     assert.ok(Object.fromEntries(analyze(text, today).fields)[field]);
   }
+});
+
+test("a contact phone after a sentence ending in CPF stays in both dispute drafts", () => {
+  const result = analyze("Boleto", today);
+  for (const label of ["Informe o CPF.\n", "Informe o C.P.F.\r\n", "CPF\n"]) {
+    const details = label + "11912345678";
+    assert.equal(maskTaxIds(details, { preserveBarePhone: true }), details);
+    assert.equal(Object.fromEntries(analyze(details, today).fields).CPF, undefined);
+    assert.ok(formalLetter(result, "", details).includes(details));
+    assert.ok(whatsappMessages(result, "", details).every((message) => message.includes(details)));
+  }
+});
+
+test("labeled tax ID masking requires the complete CPF or CNPJ digit groups", () => {
+  for (const details of ["CPF: 123456789012", "CPF: 123.456.789-091/1", "CNPJ: 123456780001901", "C.N.P.J.: 12.345.678/0001-901/1"]) {
+    assert.equal(maskTaxIds(details), details);
+  }
+  const onNextLine = "C.P.F.:\n123.456.789-09/1";
+  assert.equal(maskTaxIds(onNextLine), onNextLine);
 });
 
 test("does not combine separate paragraphs to form a tax ID", () => {
