@@ -13,7 +13,7 @@ export function exampleText(now = new Date()) {
 const normalize = (text) => text.normalize("NFD").replace(/\p{Mark}/gu, "").toLowerCase();
 const INSS_HEADER = /^(?:inss\b|instituto nacional do seguro social\b|(?:notificacao|comunicado|carta|intimacao)\b.*\b(?:inss|instituto nacional do seguro social)\b)/;
 const FORMATTED_CPF = /(?<!\d)(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{3}[ \t\u00a0]+\d{3}[ \t\u00a0]+\d{3}[ \t\u00a0]+\d{2})(?!\d)/;
-const LABELED_CPF = /(\bcpf\s*(?::\s*)?(?:n(?:[º°]|o\.|[úu]mero)\s*(?::\s*)?)?)\d{11}(?!\d)/i;
+const LABELED_CPF = /(\bcpf(?=[^\d\r\n\u2028\u2029]*(?:(?:\r\n|[\r\n\u2028\u2029])[^\d\r\n\u2028\u2029]*)?\d)\s*(?::\s*)?(?:n(?:[º°]|o\.|[úu]mero)\s*(?::\s*)?)?)\d{11}(?!\d)/i;
 const HIDDEN_TAX_ID = "[documento oculto]";
 
 const documents = [
@@ -225,7 +225,7 @@ export function analyze(text, now = new Date()) {
   const candidate = dates.find((date) => !date.historical) ?? null;
   const issuer = issuerFrom(text, doc);
   const reference = text.match(/\b(?:protocolo|auto de infra[çc][ãa]o)(?:[ \t]+(?:n[úu]mero|n[.º°o]+))?[ \t]*[:#-]?[ \t]*([a-z0-9./-]*\d[a-z0-9./-]*)/i)?.[1];
-  const amountMatches = text.matchAll(/(-|−[^\S\r\n]*)?R\$\s*(?:([-−])\s*)?(\d+(?:\.\d{3})*(?:,\d{2})?)(?!\d)/g);
+  const amountMatches = text.matchAll(/(-|−[ \t\u00a0]*)?R\$(?:[ \t\u00a0]*([-−])[ \t\u00a0]*|\s*)(\d+(?:\.\d{3})*(?:,\d{2})?)(?!\d)/g);
   const amounts = [...new Set([...amountMatches].map(([, before, after, value]) => `${before || after ? "-" : ""}R$ ${value}`))];
   const cpf = FORMATTED_CPF.test(text) || LABELED_CPF.test(text);
   const cnpj = /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b|\bcnpj[ \t]*:?[ \t]*\d{14}\b/i.test(text);
