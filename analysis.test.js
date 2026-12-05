@@ -205,6 +205,15 @@ test("reads written and parenthesized counts in medical return intervals", () =>
   }
 });
 
+test("keeps medical return duration qualifiers with every supported unit", () => {
+  for (const duration of ["48 horas corridas", "7 dias corridos", "duas semanas corridas", "dois meses corridos", "7 dias úteis"]) {
+    const instruction = `Retorno em ${duration} após a alta`;
+    const result = analyze(`Guia de retorno\n${instruction}`, today);
+    assert.deepEqual(result.relativeDeadlines, [instruction], duration);
+    assert.ok(whatsappMessages(result, "", "")[1].includes(instruction), duration);
+  }
+});
+
 test("keeps an explicit scheduling cutoff after the discharge date in a return interval", () => {
   const instruction = "Agendar até 30 dias após a alta (12/05/2026)";
   const result = analyze(`Guia de retorno\n${instruction}, até 22/05/2026`, today);
