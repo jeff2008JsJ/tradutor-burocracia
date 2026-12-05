@@ -24,7 +24,7 @@ export async function readPhoto(file, progress) {
     });
     worker = await workerPromise;
     const { data } = await worker.recognize(file);
-    return data.text.trim();
+    return { text: data.text.trim(), confidence: data.confidence };
   } catch (error) {
     workerPromise = undefined;
     await worker?.terminate();
