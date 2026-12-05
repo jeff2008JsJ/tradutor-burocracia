@@ -79,6 +79,11 @@ test("treats a spaced dash before R$ as a list marker, not a minus sign", () => 
   assert.deepEqual(result.amounts, ["R$ 150,00", "-R$ 25,00", "-R$ 12,75"]);
 });
 
+test("recognizes monetary amounts after a nonbreaking space or OCR line break", () => {
+  const result = analyze("Boleto\nR$\u00a050,00\nR$\n60,00\nR$\u00a0-25,10", today);
+  assert.deepEqual(result.amounts, ["R$ 50,00", "R$ 60,00", "-R$ 25,10"]);
+});
+
 test("identifies the INSS from the header without mistaking the beneficiary for the issuer", () => {
   const result = analyze("Notificação do INSS\nBeneficiário: Maria Oliveira", today);
   assert.equal(Object.fromEntries(result.fields).Emissor, "INSS");
