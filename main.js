@@ -1,4 +1,4 @@
-import { analyze, exampleText, whatsappMessages } from "./analysis.js";
+import { analyze, exampleText, maskTaxIds, whatsappMessages } from "./analysis.js";
 import "./style.css";
 
 const byId = (id) => document.getElementById(id);
@@ -72,7 +72,7 @@ function resetCopyButton(message) {
 
 function updateMessage(message) {
   const { text, link, status, copy } = message;
-  const value = text.value.trim();
+  const value = maskTaxIds(text.value.trim(), { preserveBarePhone: true });
   if (value) link.href = `https://wa.me/?text=${encodeURIComponent(value)}`;
   else link.removeAttribute("href");
   copy.disabled = !value;
@@ -181,6 +181,7 @@ async function copyText(message) {
 for (const message of messages) {
   message.text.addEventListener("input", () => updateMessage(message));
   message.copy.addEventListener("click", async () => {
+    message.text.value = maskTaxIds(message.text.value, { preserveBarePhone: true });
     const copied = await copyText(message);
     if (copied) {
       resetCopyButton(message);
