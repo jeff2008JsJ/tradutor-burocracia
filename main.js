@@ -1,4 +1,5 @@
 import { analyze, exampleText, maskTaxIds, whatsappMessages } from "./analysis.js";
+import { processPhoto } from "./photo.js";
 import "./style.css";
 
 const byId = (id) => document.getElementById(id);
@@ -7,6 +8,7 @@ const translate = byId("translate");
 const example = byId("example");
 const results = byId("results");
 const photoStatus = byId("photo-status");
+const ocrProgress = byId("ocr-progress");
 const name = byId("name");
 const details = byId("details");
 const takePhoto = byId("take-photo");
@@ -102,41 +104,42 @@ function translateDocument() {
   byId("results-title").focus({ preventScroll: true });
 }
 
+function showPhotoFeedback(message, { error = false, progress } = {}) {
+  if (photoStatus.textContent !== message) photoStatus.textContent = message;
+  photoStatus.classList.toggle("status-error", error);
+  if (progress == null) ocrProgress.removeAttribute("value");
+  else ocrProgress.value = progress;
+  ocrProgress.hidden = progress === undefined;
+}
+
+const photoView = {
+  async readPhoto(file, progress) {
+    const { readPhoto } = await import("./ocr.js");
+    return readPhoto(file, progress);
+  },
+  setBusy,
+  showFeedback: showPhotoFeedback,
+  getText: () => documentText.value,
+  setText(text) {
+    documentText.value = text;
+    documentChanged();
+  },
+};
+
 async function photoChanged(event) {
   const file = event.target.files[0];
   event.target.value = "";
   if (!file || busy) return;
-  if (file.size > 25 * 1024 * 1024 || (file.type && !file.type.startsWith("image/"))) {
-    photoStatus.textContent = "Escolha uma imagem de até 25 MB ou cole o texto ao lado.";
-    return;
-  }
-  setBusy(true);
-  photoStatus.textContent = "Preparando a leitura da foto…";
-  try {
-    const { readPhoto } = await import("./ocr.js");
-    const text = await readPhoto(file, (fraction) => {
-      photoStatus.textContent = `Lendo a foto… ${Math.round(fraction * 100)}%`;
-    });
-    if (!text) {
-      photoStatus.textContent = "Não encontrei texto. Tente outra foto ou cole o texto manualmente.";
-      return;
-    }
-    documentText.value = text;
-    documentChanged();
-    photoStatus.textContent = "Foto lida. Confira o texto e toque em Traduzir documento.";
-    setBusy(false);
+  if (await processPhoto(file, photoView)) {
+    documentText.scrollIntoView({ block: "nearest" });
     documentText.focus({ preventScroll: true });
-  } catch {
-    photoStatus.textContent = "Não consegui ler a foto. Tente uma imagem JPG ou PNG ou cole o texto manualmente.";
-  } finally {
-    setBusy(false);
   }
 }
 
 documentText.addEventListener("input", documentChanged);
 translate.addEventListener("click", translateDocument);
 example.addEventListener("click", () => {
-  photoStatus.textContent = "";
+  showPhotoFeedback("");
   documentText.value = exampleText();
   documentChanged();
   translateDocument();
