@@ -76,7 +76,7 @@
         <button type="button" class="button secondary" id="example">Testar com um exemplo</button>
       </div>
       <p class="field-note" id="translation-quota" role="status"></p>
-      <p class="privacy"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg> Fotos, PDFs e textos são processados no seu navegador, sem envio para um servidor.</p>
+      <p class="privacy"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg> Fotos e PDFs são lidos no navegador, inclusive por OCR, e os arquivos não são enviados. Ao traduzir, só o texto é enviado à função do app, com CPFs e CNPJs identificados ocultos. Se a IA estiver configurada, a função envia esse texto ao Gemini (Google). Sem resposta da IA, a explicação usa regras no navegador. Remova outros dados sensíveis antes de traduzir.</p>
     </section>
 
     <section id="results" hidden aria-labelledby="results-title">
@@ -84,7 +84,7 @@
         <span class="step-number" aria-hidden="true">02</span>
         <div><h2 id="results-title" tabindex="-1">Seu documento em português simples</h2><p>Leitura automática: compare as informações com o original.</p></div>
       </div>
-      <div class="card overview"><span class="type" id="doc-type"></span><p id="summary"></p></div>
+      <div class="card overview"><span class="type" id="doc-type"></span><p id="summary"></p><p class="field-note" id="analysis-source"></p></div>
       <article class="card alerts" id="alerts-card" hidden aria-labelledby="alerts-title">
         <p class="eyebrow"><span></span> PONTOS DE ATENÇÃO</p>
         <h3 id="alerts-title">O que merece revisão antes de pagar</h3>

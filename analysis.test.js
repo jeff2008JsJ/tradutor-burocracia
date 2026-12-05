@@ -615,6 +615,78 @@ test("detects and redacts an OCR CPF written in groups separated by spaces", () 
   }
 });
 
+test("detects and redacts tax IDs with OCR whitespace around separators", () => {
+  for (const text of ["123.456.789 - 09", "123. 456.789-09", "123 .\n456 . 789 - 09"]) {
+    assert.equal(maskTaxIds(text, { preserveBarePhone: true }), "[documento oculto]");
+    assert.equal(Object.fromEntries(analyze(text, today).fields).CPF, "***.***.***-**");
+  }
+  for (const text of ["12.345.678/0001 - 90", "12 . 345 . 678 /\n0001 - 90"]) {
+    assert.equal(maskTaxIds(text), "[documento oculto]");
+    assert.equal(Object.fromEntries(analyze(text, today).fields).CNPJ, "**.***.***/****-**");
+  }
+  const ordinaryNumbers = "R$ 123.456.789,09; 12 / 03 / 2026; 123.456 - 09; 1234. 456.789-09";
+  assert.equal(maskTaxIds(ordinaryNumbers), ordinaryNumbers);
+});
+
+test("masks the whole CNPJ after a state registration without changing the registration", () => {
+  for (const cnpj of ["12.345.678/0001-90", "12 . 345.678 / 0001 - 90", "12345678000190"]) {
+    const text = "Inscrição estadual 000.000.000 - ";
+    assert.equal(maskTaxIds(text + cnpj), text + "[documento oculto]");
+  }
+  assert.equal(maskTaxIds("CPF 123.456.789-09/CNPJ 12.345.678/0001-90"), "CPF [documento oculto]/CNPJ [documento oculto]");
+});
+
+test("preserves an invoice number and the date that follows in dispute drafts", () => {
+  const result = analyze("Boleto", today);
+  for (const details of ["NF 123.456.789 - 05/12/2026", "NF 123.456.789 - 05 / 12 / 2026"]) {
+    assert.equal(maskTaxIds(details), details);
+    assert.equal(Object.fromEntries(analyze(details, today).fields).CPF, undefined);
+    assert.ok(formalLetter(result, "", details).includes(details));
+    assert.ok(whatsappMessages(result, "", details).every((message) => message.includes(details)));
+  }
+});
+
+test("masks labeled CPF and CNPJ before slash-number suffixes, including dotted OCR labels", () => {
+  const samples = [
+    ["CPF ", "123.456.789-09", "/2026", "CPF"],
+    ["CPF: ", "123.456.789-09", "/1", "CPF"],
+    ["CPF n. - ", "123.456.789-09", "/1", "CPF"],
+    ["c.p.f. nº ", "123. 456.789 - 09", " / 1", "CPF"],
+    ["CNPJ: ", "12.345.678/0001-90", "/2026", "CNPJ"],
+    ["C . N . P . J .: ", "12.345.678/0001 - 90", "/1", "CNPJ"],
+  ];
+  for (const [label, id, suffix, field] of samples) {
+    const text = label + id + suffix;
+    assert.equal(maskTaxIds(text), label + "[documento oculto]" + suffix);
+    assert.equal(maskTaxIds(text, { preserveBarePhone: true }), label + "[documento oculto]" + suffix);
+    assert.ok(Object.fromEntries(analyze(text, today).fields)[field]);
+  }
+});
+
+test("a contact phone after a sentence ending in CPF stays in both dispute drafts", () => {
+  const result = analyze("Boleto", today);
+  for (const label of ["Informe o CPF.\n", "Informe o C.P.F.\r\n", "CPF\n"]) {
+    const details = label + "11912345678";
+    assert.equal(maskTaxIds(details, { preserveBarePhone: true }), details);
+    assert.equal(Object.fromEntries(analyze(details, today).fields).CPF, undefined);
+    assert.ok(formalLetter(result, "", details).includes(details));
+    assert.ok(whatsappMessages(result, "", details).every((message) => message.includes(details)));
+  }
+});
+
+test("labeled tax ID masking requires the complete CPF or CNPJ digit groups", () => {
+  for (const details of ["CPF: 123456789012", "CPF: 123.456.789-091/1", "CNPJ: 123456780001901", "C.N.P.J.: 12.345.678/0001-901/1"]) {
+    assert.equal(maskTaxIds(details), details);
+  }
+  const onNextLine = "C.P.F.:\n123.456.789-09/1";
+  assert.equal(maskTaxIds(onNextLine), onNextLine);
+});
+
+test("does not combine separate paragraphs to form a tax ID", () => {
+  const text = "NF 123.456.789 -\n\n09 dias";
+  assert.equal(maskTaxIds(text), text);
+});
+
 test("preserves user-provided phone numbers without exposing identifiable CPFs", () => {
   const result = analyze("Boleto\nEmpresa: Teste (98765432100)", today);
   const details = "Tel.: 11912345678 ou (11) 91234-5678; CPF: 12345678909 ou 123.456.789-09";
