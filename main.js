@@ -101,7 +101,7 @@ function translateDocument() {
   byId("deadline-note").textContent = deadline
     ? `${remaining(deadline.days)} Confirme o prazo no documento original.`
     : candidate
-      ? `O texto não diz se é um prazo. ${remaining(candidate.days)} Confira no original.`
+      ? `Não reconheci esta data como prazo. ${remaining(candidate.days)} Confira no original se ela é uma data-limite.`
       : "Não encontrei uma data-limite no texto. Confira o original ou pergunte a quem enviou.";
   renderList("other-deadlines", earlierDeadlines.map(({ label, days }) => `Prazo anterior: ${label}. ${remaining(days)}`));
   renderDefinitions("fields", fields);
