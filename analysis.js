@@ -11,6 +11,7 @@ export function exampleText(now = new Date()) {
 }
 
 const normalize = (text) => text.normalize("NFD").replace(/\p{Mark}/gu, "").toLowerCase();
+const INSS_HEADER = /^(?:inss\b|instituto nacional do seguro social\b|(?:notificacao|comunicado|carta|intimacao)\b.*\b(?:inss|instituto nacional do seguro social)\b)/;
 
 const documents = [
   {
@@ -42,7 +43,9 @@ const documents = [
   },
   {
     name: "Contrato",
-    pattern: /\b(contrato|contratante|contratada|clausula|vigencia|rescisao)\b/,
+    titlePattern: /^contrato\b/,
+    pattern: /\b(contratante|contratada|clausula|rescisao)\b/,
+    weakPattern: /\b(contrato|vigencia)\b/,
     summary: "Este documento parece registrar um acordo. Ele pode indicar o que cada parte precisa cumprir, por quanto tempo e em que condições.",
     steps: ["Confira valores, obrigações, duração e regras de cancelamento antes de aceitar ou assinar.", "Peça por escrito a explicação de qualquer cláusula que não esteja clara."],
   },
@@ -54,13 +57,15 @@ const documents = [
   },
   {
     name: "Boleto ou cobrança",
-    pattern: /\b(boleto|linha digitavel|fatura|cobranca|inadimplencia|negativacao|beneficiario)\b/,
+    pattern: /\b(boleto|linha digitavel|cobranca|inadimplencia|negativacao)\b/,
+    weakPattern: /\b(fatura|beneficiario)\b/,
     summary: "Este documento parece pedir um pagamento. Não use o código ou link antes de confirmar de onde veio a cobrança.",
     steps: ["Abra o canal oficial da empresa por conta própria e confirme o beneficiário e o valor.", "Se não reconhecer a cobrança, peça o detalhamento e guarde o protocolo antes de pagar."],
   },
   {
     name: "Carta ou notificação",
-    pattern: /\b(notificacao|comunicado|intimacao|exigencia|inss|previdencia|beneficio|instituicao financeira)\b/,
+    titlePattern: INSS_HEADER,
+    pattern: /\b(notificacao|comunicado|intimacao|exigencia|inss|instituto nacional do seguro social|previdencia|beneficio|instituicao financeira)\b/,
     summary: "Este documento parece comunicar uma decisão ou solicitar uma resposta. Ele não significa necessariamente que você precisa pagar algo.",
     steps: ["Confirme o remetente pelo site ou telefone oficial, sem usar links do documento se houver dúvida.", "Confira se estão pedindo documentos ou uma resposta e guarde o comprovante de envio."],
   },
@@ -126,6 +131,8 @@ const DEADLINE = /\b(prazo|data limite|vencimento|vence|pagar ate|defesa ate|res
 const MEDICAL_DEADLINE = /\b(?:retornar|agendar(?:\s+(?:o\s+)?(?:retorno|consulta))?|agendamento)\s+ate\b/;
 const RELATIVE_RETURN = /\b(?:retorno|retornar|agendar(?:\s+(?:o\s+)?(?:retorno|consulta))?)\s+(?:em|at[eé]|dentro de)\s+[1-9]\d*\s+(?:dias?(?:\s+(?:[uú]teis|corrido[s]?))?|semanas?|m[eê]s(?:es)?)(?:\s+(?:(?:a contar|a partir)\s+d[aeo]|ap[oó]s\s+[ao])\s+(?:alta|consulta|emiss[aã]o|exame))?\b/gi;
 const NON_DEADLINE = /\b(emissao|coleta|nascimento|realizacao|autuacao em|publicacao|assinatura|infracao em)\b/;
+const VALIDITY_START = /\bvigencia\b\s*:?\s*(?:de\b)?$/;
+const RANGE_SEPARATOR = /^\s*(?:a|ate|[-–—])\s*$/;
 const dayNumber = (year, month, day) => Date.UTC(year, month - 1, day) / 86400000;
 
 function datesFrom(text, now, isMedical) {
@@ -133,18 +140,23 @@ function datesFrom(text, now, isMedical) {
   const dates = new Map();
   const lines = text.split(/\r?\n/);
   for (const [index, line] of lines.entries()) {
+    const matches = [...line.matchAll(DATE)];
     let lastEnd = 0;
-    for (const match of line.matchAll(DATE)) {
+    let validityEnd;
+    for (const [position, match] of matches.entries()) {
       const [, d, m, y] = match;
       const epoch = dayNumber(+y, +m, +d);
       const valid = new Date(epoch * 86400000);
       const prefix = line.slice(lastEnd, match.index).trim();
       lastEnd = match.index + match[0].length;
-      if (+y < 1900 || valid.getUTCMonth() + 1 !== +m || valid.getUTCDate() !== +d) continue;
       const previous = lines[index - 1]?.trim() ?? "";
       const context = normalize(prefix || (line.trimStart().startsWith(match[0]) && ![...previous.matchAll(DATE)].length ? previous : ""));
-      const explicit = DEADLINE.test(context) || (isMedical && MEDICAL_DEADLINE.test(context));
-      const date = { label: `${d.padStart(2, "0")}/${m.padStart(2, "0")}/${y}`, days: epoch - today, explicit, historical: !explicit && NON_DEADLINE.test(context) };
+      const next = matches[position + 1];
+      const startsValidity = Boolean(next) && VALIDITY_START.test(context) && RANGE_SEPARATOR.test(normalize(line.slice(lastEnd, next.index)));
+      if (startsValidity) validityEnd = next.index;
+      if (+y < 1900 || valid.getUTCMonth() + 1 !== +m || valid.getUTCDate() !== +d) continue;
+      const explicit = !startsValidity && (match.index === validityEnd || DEADLINE.test(context) || (isMedical && MEDICAL_DEADLINE.test(context)));
+      const date = { label: `${d.padStart(2, "0")}/${m.padStart(2, "0")}/${y}`, days: epoch - today, explicit, historical: !explicit && (startsValidity || NON_DEADLINE.test(context)) };
       const existing = dates.get(date.label);
       if (!existing || explicit || (existing.historical && !date.historical)) dates.set(date.label, date);
     }
@@ -152,13 +164,22 @@ function datesFrom(text, now, isMedical) {
   return [...dates.values()].sort((a, b) => b.days - a.days);
 }
 
-function issuerFrom(text) {
-  return text.match(/^(?:empresa|concession[aá]ria|[oó]rg[aã]o(?: autuador)?|emissor|emitente|laborat[oó]rio|benefici[aá]rio)\s*:[ \t]*([^\r\n]{2,100})/im)?.[1].trim();
+function issuerFrom(text, doc) {
+  const labeled = text.match(/^[ \t]*(?:empresa|concession[aá]ria|[oó]rg[aã]o(?: autuador)?|emissor|emitente|laborat[oó]rio)[ \t]*:[ \t]*([^\r\n]{2,100})/im)?.[1].trim();
+  if (labeled) return labeled;
+  if (doc.name === "Carta ou notificação") {
+    const headers = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).slice(0, 3);
+    if (headers.some((header) => INSS_HEADER.test(normalize(header)))) return "INSS";
+  }
 }
 
 export function analyze(text, now = new Date()) {
   const plain = normalize(text);
-  const doc = documents.find(({ pattern }) => pattern.test(plain)) ?? fallback;
+  const title = plain.trimStart().split(/\r?\n/, 1)[0];
+  const doc = documents.find(({ pattern, titlePattern }) => (titlePattern ?? pattern).test(title))
+    ?? documents.find(({ pattern }) => pattern.test(plain))
+    ?? documents.find(({ weakPattern }) => weakPattern?.test(plain))
+    ?? fallback;
   const isMedical = Boolean(doc.medicalSubject);
   const dates = datesFrom(text, now, isMedical);
   const relativeDeadlines = isMedical ? [...new Set([...text.matchAll(RELATIVE_RETURN)].map(([label]) => label.replace(/\s+/g, " ")))] : [];
@@ -166,9 +187,10 @@ export function analyze(text, now = new Date()) {
   const deadline = explicit[0] ?? null;
   const earlierDeadlines = explicit.slice(1).reverse();
   const candidate = dates.find((date) => !date.historical) ?? null;
-  const issuer = issuerFrom(text);
+  const issuer = issuerFrom(text, doc);
   const reference = text.match(/\b(?:protocolo|auto de infra[çc][ãa]o)(?:[ \t]+(?:n[úu]mero|n[.º°o]+))?[ \t]*[:#-]?[ \t]*([a-z0-9./-]*\d[a-z0-9./-]*)/i)?.[1];
-  const amounts = [...new Set([...text.matchAll(/R\$\s*\d+(?:\.\d{3})*(?:,\d{2})?(?!\d)/g)].map(([value]) => value.replace(/^R\$\s*/, "R$ ")))];
+  const amountMatches = text.matchAll(/(?:([-−])[ \t]*)?R\$[ \t]*([-−])?[ \t]*(\d+(?:\.\d{3})*(?:,\d{2})?)(?!\d)/g);
+  const amounts = [...new Set([...amountMatches].map(([, before, after, value]) => `${before || after ? "-" : ""}R$ ${value}`))];
   const cpf = /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\bcpf[ \t]*:?[ \t]*\d{11}\b/i.test(text);
   const cnpj = /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b|\bcnpj[ \t]*:?[ \t]*\d{14}\b/i.test(text);
   const barcode = text.match(/\b\d{5}\.\d{5}\s+\d{5}\.\d{6}\s+\d{5}\.\d{6}\s+\d\s+\d{14}\b|\b(?:\d{11}[- ]?\d\s+){3}\d{11}[- ]?\d\b|\b\d{47,48}\b/)?.[0]?.replace(/\s+/g, " ");
@@ -182,6 +204,10 @@ export function analyze(text, now = new Date()) {
     return new RegExp(`\\b(?:${expression})\\b`).test(plain);
   });
   return { doc, fields, terms, deadline, earlierDeadlines, relativeDeadlines, candidate, issuer, reference, amounts };
+}
+
+export function maskTaxIds(text) {
+  return text.replace(/(?<!\d)(?:\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{3}\.\d{3}\.\d{3}-\d{2}|\d{14}|\d{11})(?!\d)/g, "[documento oculto]");
 }
 
 export function whatsappMessages(result, name, details) {
@@ -202,5 +228,5 @@ export function whatsappMessages(result, name, details) {
   const reply = isMedical
     ? `${deadline || relativeDeadlines.length || doc.name === "Pedido de retorno" ? "Podem confirmar o prazo e como agendar o retorno?" : "Podem confirmar como posso conversar com a equipe sobre o resultado e se preciso agendar um retorno?"} Se for necessário compartilhar o documento, por favor indiquem um canal seguro.`
     : "Podem confirmar o que preciso fazer, por qual canal e em que prazo? Se for necessário enviar documentos, por favor me digam quais.";
-  return [contest, reply].map((message) => [opening, subject, extra, message, "Agradeço pela ajuda."].filter(Boolean).join("\n\n"));
+  return [contest, reply].map((message) => maskTaxIds([opening, subject, extra, message, "Agradeço pela ajuda."].filter(Boolean).join("\n\n")));
 }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { analyze, exampleText, whatsappMessages } from "./analysis.js";
+import { analyze, exampleText, maskTaxIds, whatsappMessages } from "./analysis.js";
 
 const today = new Date(2026, 4, 12, 23);
 
@@ -28,6 +28,14 @@ test("does not call a collection date or an unlabeled date a deadline", () => {
   assert.equal(result.deadline, null);
   assert.equal(result.candidate.label, "13/05/2026");
   assert.equal(analyze("Hemograma\nColeta: 14/05/2026", today).candidate, null);
+});
+
+test("uses the end, not the start, of a contract validity range", () => {
+  for (const period of ["Vigência de 03/06/2026 a 30/06/2026", "Prazo de vigência: 03/06/2026 até 30/06/2026"]) {
+    const result = analyze(`Contrato\n${period}\nVencimento: 11/06/2026`, today);
+    assert.equal(result.deadline.label, "30/06/2026");
+    assert.deepEqual(result.earlierDeadlines.map(({ label }) => label), ["11/06/2026"]);
+  }
 });
 
 test("explains exam terms without interpreting results or adding results to WhatsApp", () => {
@@ -95,6 +103,33 @@ test("recognizes common document types and falls back on unknown text", () => {
   ]) assert.equal(analyze(text, today).doc.name, type);
 });
 
+test("ranks document titles and strong context above generic fields", () => {
+  for (const [text, type] of [
+    ["FATURA DE ENERGIA\nNúmero do contrato: ABC-12\nConsumo: 100 kWh", "Conta de consumo"],
+    ["Número do contrato: ABC-12\nConsumo: 100 kWh", "Conta de consumo"],
+    ["Notificação do INSS\nBeneficiário: Maria Oliveira", "Carta ou notificação"],
+    ["Beneficiário: Maria Oliveira\nDecisão de benefício do INSS", "Carta ou notificação"],
+    ["CONTRATO DE FORNECIMENTO\nEnergia elétrica", "Contrato"],
+  ]) assert.equal(analyze(text, today).doc.name, type);
+});
+
+test("preserves negative currency amounts in extracted fields and messages", () => {
+  const result = analyze("Boleto\nAjuste: -R$ 50,00\nTotal: R$ 50,00\nCrédito: R$ −1.234,56", today);
+  assert.deepEqual(result.amounts, ["-R$ 50,00", "R$ 50,00", "-R$ 1.234,56"]);
+  const credit = analyze("Boleto\nAjuste: -R$ 50,00", today);
+  assert.match(whatsappMessages(credit, "", "")[0], /Valor informado: -R\$ 50,00/);
+});
+
+test("identifies the INSS from the header without mistaking the beneficiary for the issuer", () => {
+  const result = analyze("Notificação do INSS\nBeneficiário: Maria Oliveira", today);
+  assert.equal(Object.fromEntries(result.fields).Emissor, "INSS");
+  assert.match(whatsappMessages(result, "", "")[1], /recebi de INSS/);
+  assert.doesNotMatch(whatsappMessages(result, "", "")[1], /Maria Oliveira/);
+  assert.equal(analyze("Benefício previdenciário\nInstituto Nacional do Seguro Social\nBeneficiário: Maria Oliveira", today).issuer, "INSS");
+  assert.equal(analyze("Notificação do INSS\nEmissor: Agência da Previdência Social\nBeneficiário: Maria Oliveira", today).issuer, "Agência da Previdência Social");
+  assert.equal(analyze("Boleto bancário\nBeneficiário: Maria Oliveira", today).issuer, undefined);
+});
+
 test("includes confirmed details and omits identity numbers and payment codes from messages", () => {
   const result = analyze("Boleto\nCPF: 123.456.789-01\nCNPJ: 12.345.678/0001-90\nLinha digitável: 00190.00009 01234.567890 12345.678901 2 12345678901234\nProtocolo nº EX-20481", today);
   assert.equal(Object.fromEntries(result.fields).CPF, "***.***.***-**");
@@ -109,4 +144,14 @@ test("includes confirmed details and omits identity numbers and payment codes fr
     assert.match(message, /EX-20481/);
     assert.doesNotMatch(message, /123\.456|345\.678\/|00190/);
   }
+});
+
+test("redacts tax IDs embedded in every source of a WhatsApp draft", () => {
+  const result = analyze("Boleto\nEmpresa: ACME (CPF 123.456.789-01)\nProtocolo: 12345678901234", today);
+  for (const message of whatsappMessages(result, "Jefferson (12345678901)", "CNPJ da empresa: 23.456.789/0001-23")) {
+    assert.match(message, /ACME \(CPF \[documento oculto\]\)/);
+    assert.equal(message.match(/\[documento oculto\]/g)?.length, 4);
+    assert.doesNotMatch(message, /123\.456|123456789|23\.456/);
+  }
+  assert.equal(maskTaxIds("CPF 12345678901; código 012345678901234"), "CPF [documento oculto]; código 012345678901234");
 });
