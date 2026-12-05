@@ -117,10 +117,19 @@ const DEADLINE = /\b(prazo|data limite|vencimento|vence|pagar ate|defesa ate|res
 const UNTIL_DATE = /\bate(?:\s+(?:o\s+)?dia)?\s*$/;
 const DIRECT_DEADLINE = /(?:\bvence(?:\s+em)?|:)\s*$/;
 const NON_DEADLINE = /\b(emissao|coleta|nascimento|realizacao|autuacao em|publicacao|assinatura|infracao em)\b/;
-const RELATIVE_DEADLINE = /\b(?:prazo\s+de|aviso\s+pr[ée]vio\s+de|anteced[êe]ncia\s+de|em\s+at[ée])\s+(?:(?:no\s+m[ií]nimo|at[ée])\s+)?\d+(?:\s*\(\s*\p{L}+(?:\s+\p{L}+)*\s*\))?\s+(?:horas?|dias?|semanas?|m[eê]s(?:es)?)\b/giu;
+const COUNT_WORD = "(?:um|uma|dois|duas|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|catorze|quatorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento)";
+const DURATION = String.raw`(?:\d+(?:\s*\(\s*\p{L}+(?:\s+\p{L}+)*\s*\))?|${COUNT_WORD}(?:\s+e\s+${COUNT_WORD})*)\s+(?:horas?|dias?|semanas?|m[eê]s(?:es)?)\b`;
+const ANCHOR_START = String.raw`\s*(?:(?:[úu]teis|corridos)\s+)?(?:ap[oó]s|a\s+partir\s+d(?:e|[ao]s?))\b`;
+const RELATIVE_DEADLINE = new RegExp(String.raw`\b(?:(?:prazo\s+de|aviso\s+pr[ée]vio\s+de|anteced[êe]ncia\s+de|em\s+at[ée])\s+(?:(?:no\s+m[ií]nimo|at[ée])\s+)?${DURATION}|${DURATION}(?=${ANCHOR_START}))`, "giu");
+const ANCHOR_PREFIX = new RegExp(`^${ANCHOR_START}`, "iu");
+const ANCHOR_DATE = new RegExp(String.raw`${DATE.source}|(?<![\d/])\b(?:0?[1-9]|[12]\d|3[01])/(?:0?[1-9]|1[0-2])(?![\d/])`, "iu");
 const VALIDITY_START = /\bvigencia\b\s*:?\s*(?:de\b)?$/;
 const RANGE_SEPARATOR = /^\s*(?:a|ate|[-–—])\s*$/;
 const dayNumber = (year, month, day) => Date.UTC(year, month - 1, day) / 86400000;
+
+function isAnchorPrefix(text) {
+  return ANCHOR_PREFIX.test(text) && !/,\s*ate\b/.test(normalize(text));
+}
 
 function datesFrom(text, now) {
   const today = dayNumber(now.getFullYear(), now.getMonth() + 1, now.getDate());
@@ -132,6 +141,7 @@ function datesFrom(text, now) {
     let lastEnd = 0;
     let validityEnd;
     let pendingDeadline;
+    let hasRelativeDuration = false;
     for (const [position, match] of matches.entries()) {
       const [, d, numericMonth, writtenMonth, y] = match;
       const m = numericMonth ? +numericMonth : MONTHS.indexOf(normalize(writtenMonth)) + 1;
@@ -141,7 +151,10 @@ function datesFrom(text, now) {
       lastEnd = match.index + match[0].length;
       const previous = lines[index - 1]?.trim() ?? "";
       const clauses = (prefix || (line.trimStart().startsWith(match[0]) && ![...previous.matchAll(DATE)].length ? previous : "")).split(CLAUSE_BOUNDARY);
-      if (clauses.length > 1) pendingDeadline = undefined;
+      if (clauses.length > 1) {
+        pendingDeadline = undefined;
+        hasRelativeDuration = false;
+      }
       const context = clauses.at(-1);
       const next = matches[position + 1];
       const startsValidity = Boolean(next) && VALIDITY_START.test(normalize(context)) && RANGE_SEPARATOR.test(normalize(line.slice(lastEnd, next.index)));
@@ -149,14 +162,16 @@ function datesFrom(text, now) {
       if (+y < 1900 || valid.getUTCMonth() + 1 !== m || valid.getUTCDate() !== +d) continue;
       const lastRelative = [...context.matchAll(RELATIVE_DEADLINE)].at(-1);
       const afterRelative = lastRelative ? context.slice(lastRelative.index + lastRelative[0].length) : context;
+      if (lastRelative) hasRelativeDuration = true;
+      const anchorsDuration = lastRelative && isAnchorPrefix(afterRelative);
       const dateContext = normalize(afterRelative);
       const hasUntilMarker = UNTIL_DATE.test(dateContext);
-      const hasDeadlineLabel = DEADLINE.test(dateContext) || (lastRelative && hasUntilMarker);
+      const hasDeadlineLabel = DEADLINE.test(dateContext) || (hasRelativeDuration && hasUntilMarker);
       const hasDirectMarker = hasUntilMarker || DIRECT_DEADLINE.test(dateContext);
-      const historical = startsValidity || NON_DEADLINE.test(normalize(context));
+      const historical = startsValidity || Boolean(anchorsDuration) || NON_DEADLINE.test(normalize(context));
       const endsValidity = match.index === validityEnd;
       const moveDeadline = pendingDeadline && hasDirectMarker && !hasDeadlineLabel && !historical && !lastRelative && !endsValidity;
-      const explicit = !startsValidity && Boolean(endsValidity || hasDeadlineLabel || moveDeadline);
+      const explicit = !startsValidity && !anchorsDuration && Boolean(endsValidity || hasDeadlineLabel || moveDeadline);
       if (moveDeadline) pendingDeadline.explicit = false;
       const date = { label: `${d.padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`, days: epoch - today, explicit, historical: !explicit && historical };
       if (explicit || historical || lastRelative) pendingDeadline = explicit && !endsValidity && !hasDirectMarker ? date : undefined;
@@ -172,16 +187,21 @@ function datesFrom(text, now) {
 
 function relativeDeadlinesFrom(text) {
   const excerpts = new Map();
+  const anchors = new Set();
   for (const part of text.split(/[\r\n]+/).flatMap((line) => line.split(CLAUSE_BOUNDARY))) {
     const clause = part.trim().replace(/\s+/g, " ");
     for (const match of clause.matchAll(RELATIVE_DEADLINE)) {
       const start = Math.max(0, match.index - 60);
-      const end = match.index + match[0].length + 100;
+      const durationEnd = match.index + match[0].length;
+      const end = durationEnd + 100;
       const excerpt = `${start ? "…" : ""}${clause.slice(start, end)}${end < clause.length ? "…" : ""}`;
       excerpts.set(normalize(excerpt), excerpt);
+      const tail = clause.slice(durationEnd);
+      const anchor = tail.match(ANCHOR_DATE);
+      if (anchor && isAnchorPrefix(tail.slice(0, anchor.index))) anchors.add(anchor[0]);
     }
   }
-  return [...excerpts.values()];
+  return { relativeDeadlines: [...excerpts.values()], relativeAnchors: [...anchors] };
 }
 
 function issuerFrom(text, doc) {
@@ -221,7 +241,7 @@ export function analyze(text, now = new Date()) {
     const expression = normalized === "valor de referencia" ? "referencias?|valores? de referencia" : normalized === "alterado" ? "alterad[oa]s?" : normalized;
     return new RegExp(`\\b(?:${expression})\\b`).test(plain);
   });
-  return { doc, fields, terms, deadline, earlierDeadlines, candidate, relativeDeadlines: relativeDeadlinesFrom(text), issuer, reference, amounts };
+  return { doc, fields, terms, deadline, earlierDeadlines, candidate, ...relativeDeadlinesFrom(text), issuer, reference, amounts };
 }
 
 export function maskTaxIds(text, { preserveBarePhone = false } = {}) {

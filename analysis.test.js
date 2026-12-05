@@ -90,6 +90,17 @@ test("keeps an explicit cutoff alongside a relative deadline in the same clause"
   }
 });
 
+test("identifies a publication date as the start of a relative count, not the deadline", () => {
+  for (const [duration, date] of [["Prazo de sete dias", "20/05/2026"], ["Sete dias", "20/05"]]) {
+    const text = `${duration} após a publicação, prevista até ${date}`;
+    const result = analyze(text, today);
+    assert.equal(result.deadline, null);
+    assert.deepEqual(result.relativeDeadlines, [text]);
+    assert.deepEqual(result.relativeAnchors, [date]);
+    assert.doesNotMatch(whatsappMessages(result, "", "")[1], /Data indicada no documento/);
+  }
+});
+
 test("finds conflicting relative deadlines at the end of long pasted text without duplicating repeated clauses", () => {
   const first = "Prazo de 15 dias após recebimento";
   const second = "Prazo de 30 dias após recebimento";

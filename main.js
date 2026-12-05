@@ -84,7 +84,7 @@ function generateMessages() {
 function translateDocument() {
   if (!documentText.value.trim() || busy) return;
   result = analyze(documentText.value);
-  const { doc, deadline, earlierDeadlines, relativeDeadlines, fields, terms } = result;
+  const { doc, deadline, earlierDeadlines, relativeDeadlines, relativeAnchors, fields, terms } = result;
   byId("doc-type").textContent = doc.name;
   byId("summary").textContent = doc.summary;
   renderList("steps", doc.steps);
@@ -95,7 +95,10 @@ function translateDocument() {
       ? "Encontrei trechos com prazos relativos. Confira no original a partir de quando contar e qual regra se aplica."
       : "Não encontrei uma data-limite clara. Confira o original ou fale com quem o enviou.";
   renderList("other-deadlines", earlierDeadlines.map(({ label, days }) => `Prazo anterior: ${label}. ${remaining(days)}`));
-  renderList("relative-deadlines", relativeDeadlines.map((excerpt) => `Trecho: ${excerpt}`));
+  renderList("relative-deadlines", [
+    ...relativeDeadlines.map((excerpt) => `Trecho: ${excerpt}`),
+    ...relativeAnchors.map((date) => `Possível início da contagem: ${date}. Confira no original quando a contagem começa.`),
+  ]);
   renderDefinitions("fields", fields);
   renderDefinitions("terms", terms);
   generateMessages();
