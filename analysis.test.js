@@ -64,3 +64,8 @@ test("includes confirmed details and omits identity numbers and payment codes fr
     assert.doesNotMatch(message, /123\.456|345\.678\/|00190/);
   }
 });
+
+test("names the issuer in messages without gluing a preposition to it", () => {
+  const [contest] = whatsappMessages(analyze(exampleText(today), today), "", "");
+  assert.match(contest, /um documento que recebi\. Emissor: Departamento Municipal de Trânsito \(exemplo\)\./);
+});
