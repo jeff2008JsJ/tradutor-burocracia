@@ -159,7 +159,8 @@ export function analyze(text, now = new Date()) {
   const candidate = dates.find((date) => !date.historical) ?? null;
   const issuer = issuerFrom(text);
   const reference = text.match(/\b(?:protocolo|auto de infra[çc][ãa]o)(?:[ \t]+(?:n[úu]mero|n[.º°o]+))?[ \t]*[:#-]?[ \t]*([a-z0-9./-]*\d[a-z0-9./-]*)/i)?.[1];
-  const amounts = [...new Set([...text.matchAll(/R\$\s*\d+(?:\.\d{3})*(?:,\d{2})?(?!\d)/g)].map(([value]) => value.replace(/^R\$\s*/, "R$ ")))];
+  const amountMatches = text.matchAll(/(?:([-−])[ \t]*)?R\$[ \t]*([-−])?[ \t]*(\d+(?:\.\d{3})*(?:,\d{2})?)(?!\d)/g);
+  const amounts = [...new Set([...amountMatches].map(([, before, after, value]) => `${before || after ? "-" : ""}R$ ${value}`))];
   const cpf = /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\bcpf[ \t]*:?[ \t]*\d{11}\b/i.test(text);
   const cnpj = /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b|\bcnpj[ \t]*:?[ \t]*\d{14}\b/i.test(text);
   const barcode = text.match(/\b\d{5}\.\d{5}\s+\d{5}\.\d{6}\s+\d{5}\.\d{6}\s+\d\s+\d{14}\b|\b(?:\d{11}[- ]?\d\s+){3}\d{11}[- ]?\d\b|\b\d{47,48}\b/)?.[0]?.replace(/\s+/g, " ");

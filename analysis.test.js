@@ -67,6 +67,13 @@ test("ranks document titles and strong context above generic fields", () => {
   ]) assert.equal(analyze(text, today).doc.name, type);
 });
 
+test("preserves negative currency amounts in extracted fields and messages", () => {
+  const result = analyze("Boleto\nAjuste: -R$ 50,00\nTotal: R$ 50,00\nCrédito: R$ −1.234,56", today);
+  assert.deepEqual(result.amounts, ["-R$ 50,00", "R$ 50,00", "-R$ 1.234,56"]);
+  const credit = analyze("Boleto\nAjuste: -R$ 50,00", today);
+  assert.match(whatsappMessages(credit, "", "")[0], /Valor informado: -R\$ 50,00/);
+});
+
 test("includes confirmed details and omits identity numbers and payment codes from messages", () => {
   const result = analyze("Boleto\nCPF: 123.456.789-01\nCNPJ: 12.345.678/0001-90\nLinha digitável: 00190.00009 01234.567890 12345.678901 2 12345678901234\nProtocolo nº EX-20481", today);
   assert.equal(Object.fromEntries(result.fields).CPF, "***.***.***-**");
