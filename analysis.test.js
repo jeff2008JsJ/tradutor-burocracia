@@ -247,6 +247,15 @@ Cobrança avulsa: R$ 50,00`;
   assert.match(contest, /cancelamento imediato e o estorno/);
 });
 
+test("preserves negative sign when extracting primary amount on bill credits", () => {
+  const creditBill = `Fatura de energia elétrica
+Total da fatura -R$ 50,00
+Encargos: R$ 10,00`;
+  const result = analyze(creditBill, today);
+  assert.equal(result.primaryAmount, "-R$ 50,00");
+  assert.match(whatsappMessages(result, "", "")[0], /Valor informado: -R\$ 50,00\./);
+});
+
 test("redacts tax IDs embedded in every source of a WhatsApp draft", () => {
   const result = analyze("Boleto\nEmpresa: ACME (CPF 123.456.789-01)\nProtocolo: 12345678901234", today);
   for (const message of whatsappMessages(result, "Jefferson (12345678901)", "CNPJ da empresa: 23.456.789/0001-23")) {

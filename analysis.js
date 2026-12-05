@@ -176,12 +176,12 @@ function issuerFrom(text, doc) {
 
 function primaryAmountFrom(text, amounts) {
   const primaryPatterns = [
-    /(?:total a pagar|valor cobrado(?: atualizado)?|valor atualizado|total da fatura)\s*(?:\([^)]*\))?\s*[:\-]?\s*(R\$\s*\d+(?:\.\d{3})*(?:,\d{2})?(?!\d))/i,
-    /(?:valor total|valor do documento|valor(?: original)? da multa|valor da penalidade)\s*(?:\([^)]*\))?\s*[:\-]?\s*(R\$\s*\d+(?:\.\d{3})*(?:,\d{2})?(?!\d))/i,
+    /(?:total a pagar|valor cobrado(?: atualizado)?|valor atualizado|total da fatura)\s*(?:\([^)]*\))?(?:\s*(?::|-[ \t\u00a0]+)\s*|\s+)(-|−[ \t\u00a0]*)?R\$(?:[ \t\u00a0]*([-−])[ \t\u00a0]*|\s*)(\d+(?:\.\d{3})*(?:,\d{2})?)(?!\d)/i,
+    /(?:valor total|valor do documento|valor(?: original)? da multa|valor da penalidade)\s*(?:\([^)]*\))?(?:\s*(?::|-[ \t\u00a0]+)\s*|\s+)(-|−[ \t\u00a0]*)?R\$(?:[ \t\u00a0]*([-−])[ \t\u00a0]*|\s*)(\d+(?:\.\d{3})*(?:,\d{2})?)(?!\d)/i,
   ];
   for (const pattern of primaryPatterns) {
-    const found = text.match(pattern)?.[1];
-    if (found) return found.replace(/^R\$\s*/, "R$ ");
+    const match = text.match(pattern);
+    if (match) return `${match[1] || match[2] ? "-" : ""}R$ ${match[3]}`;
   }
   return amounts.length === 1 ? amounts[0] : null;
 }
