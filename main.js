@@ -1,9 +1,10 @@
-import { analyze, exampleText, formalLetter, formatDeadline, isOverdueDeadline, maskTaxIds, whatsappMessages } from "./analysis.js";
+import { exampleText, formalLetter, formatDeadline, isOverdueDeadline, maskTaxIds, whatsappMessages } from "./analysis.js";
 import { monetization } from "./monetization.config.js";
 import { canTranslate, matchesUnlockCode, receiptWhatsAppUrl, remainingTranslations, unlockedKey, usageKey } from "./monetization.js";
 import { isPdf, processPdf } from "./pdf.js";
 import { processPhoto } from "./photo.js";
 import { registerAppShell, setupInstall } from "./pwa-install.js";
+import { translateText } from "./translate.js";
 import "./style.css";
 
 const byId = (id) => document.getElementById(id);
@@ -143,7 +144,7 @@ function generateMessages() {
   });
 }
 
-function translateDocument({ isExample = false } = {}) {
+async function translateDocument({ isExample = false } = {}) {
   if (busy) return;
   if (!documentText.value.trim()) {
     inputHint.textContent = "Primeiro tire uma foto, escolha uma foto ou PDF, ou cole o texto do documento no campo acima.";
@@ -156,12 +157,23 @@ function translateDocument({ isExample = false } = {}) {
     openPaywall();
     return;
   }
-  result = analyze(documentText.value);
+  setBusy(true);
+  inputHint.textContent = "Traduzindo o documento…";
+  let source;
+  try {
+    ({ source, result } = await translateText(documentText.value));
+  } finally {
+    setBusy(false);
+    inputHint.textContent = "";
+  }
   const { doc, alerts, deadline, candidate, otherDeadlines, relativeDeadlines, relativeAnchors, ambiguousDeadlines, medicalInstructions, fields, terms } = result;
   const isMedical = Boolean(doc.medicalSubject);
   const firstRelative = isMedical ? relativeDeadlines[0] : undefined;
   const overdue = (date) => isMedical && isOverdueDeadline(date) ? "Prazo vencido. " : "";
   byId("doc-type").textContent = doc.name;
+  byId("analysis-source").textContent = source === "gemini"
+    ? "Explicado por IA (Gemini) · Dados e prazos identificados por regras locais"
+    : "Regras locais";
   const hasOverdueDeadline = isMedical && deadline && [deadline, ...otherDeadlines].some(isOverdueDeadline);
   byId("summary").textContent = hasOverdueDeadline ? `${doc.summary} Atenção: há um prazo vencido no documento.` : doc.summary;
   byId("alerts-card").hidden = !alerts.length;
@@ -276,6 +288,7 @@ example.addEventListener("click", () => {
   translateDocument({ isExample: true });
 });
 byId("restart").addEventListener("click", () => {
+  if (busy) return;
   showFileFeedback("");
   documentText.value = "";
   documentChanged();
