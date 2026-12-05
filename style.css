@@ -16,7 +16,7 @@ body { margin: 0; }
 .shell { width: min(1112px, calc(100% - 2rem)); margin-inline: auto; }
 .topbar { border-bottom: 1px solid var(--line); }
 .header-inner { min-height: 62px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-.brand { display: inline-flex; align-items: center; color: var(--ink); text-decoration: none; font-size: 1.28rem; font-weight: 850; letter-spacing: -.06em; }
+.brand { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); text-decoration: none; font-size: 1.28rem; font-weight: 850; letter-spacing: -.06em; }
 .brand img { margin-right: .55rem; }
 .brand span { color: #48774d; }
 .header-tag { display: none; color: var(--muted); font-size: .69rem; font-weight: 750; letter-spacing: .1em; }
@@ -79,8 +79,8 @@ textarea::placeholder, input::placeholder { color: #55685b; }
 .message-grid article { min-width: 0; }
 .message-grid textarea { min-height: 11rem; }
 .message-actions { margin-top: .5rem; }
-footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem; padding: 1.25rem 0; color: var(--muted); font-size: .8rem; }
-footer a { color: var(--green); font-weight: 700; }
+footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem; padding: 1.25rem 0; color: var(--muted); font-size: .8rem; }
+footer a { display: inline-flex; align-items: center; min-height: 44px; color: var(--green); font-weight: 700; }
 @media (min-width: 650px) {
   .shell { width: min(1112px, calc(100% - 3rem)); }
   .header-tag { display: block; }
