@@ -8,7 +8,7 @@
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
-  <title>Descomplica — Tradutor de burocracia por foto</title>
+  <title>Descomplica — Tradutor de burocracia</title>
 </head>
 <body>
   <header class="topbar">
@@ -20,9 +20,9 @@
   <main class="shell">
     <section class="hero" aria-labelledby="title">
       <div>
-        <p class="eyebrow"><span></span> TRADUTOR DE BUROCRACIA POR FOTO</p>
+        <p class="eyebrow"><span></span> TRADUTOR DE BUROCRACIA</p>
         <h1 id="title">Seu documento,<br> <em>sem complicação.</em></h1>
-        <p class="intro">Fotografe uma conta, multa, contrato ou exame. Entenda o que diz, o que fazer hoje e qual prazo merece atenção.</p>
+        <p class="intro">Abra uma foto ou PDF de uma conta, multa, contrato ou exame. Entenda o que diz, o que fazer hoje e qual prazo merece atenção.</p>
       </div>
       <div class="illustration" aria-hidden="true">
         <svg viewBox="0 0 256 172" fill="none">
@@ -42,25 +42,25 @@
     <section class="card input-card" aria-labelledby="input-title">
       <div class="section-heading">
         <span class="step-number" aria-hidden="true">01</span>
-        <div><h2 id="input-title">Adicione o documento</h2><p>Use uma foto nítida ou cole o texto.</p></div>
+        <div><h2 id="input-title">Adicione o documento</h2><p>Use uma foto nítida, envie um PDF ou cole o texto.</p></div>
       </div>
       <div class="workspace">
         <div class="upload-panel">
           <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h4l2-3h4l2 3h4a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></svg>
-          <strong>O documento inteiro na foto</strong>
-          <p>Procure um lugar iluminado e evite sombras.</p>
+          <strong>Foto ou PDF</strong>
+          <p>Ao fotografar, enquadre o documento inteiro e evite sombras.</p>
           <div class="upload-actions">
             <button type="button" id="take-photo" class="button secondary">Tirar foto</button>
-            <button type="button" id="choose-photo" class="button secondary">Escolher foto</button>
+            <button type="button" id="choose-file" class="button secondary">Escolher foto ou PDF</button>
           </div>
           <input id="camera" type="file" accept="image/*" capture="environment" hidden>
-          <input id="file" type="file" accept="image/*" hidden>
+          <input id="file" type="file" accept="image/*,application/pdf,.pdf" hidden>
           <p id="photo-status" role="status" class="status"></p>
-          <progress id="ocr-progress" max="1" aria-label="Progresso da leitura da foto" hidden></progress>
+          <progress id="ocr-progress" max="1" aria-label="Progresso da leitura do documento" hidden></progress>
         </div>
         <div class="text-panel">
           <label for="document-text">Texto do documento</label>
-          <textarea id="document-text" rows="5" placeholder="Cole o texto aqui. Se usar uma foto, o texto lido aparece neste campo." spellcheck="false" aria-describedby="text-note input-hint"></textarea>
+          <textarea id="document-text" rows="5" placeholder="Cole o texto aqui ou escolha uma foto ou PDF para preencher este campo." spellcheck="false" aria-describedby="text-note input-hint"></textarea>
           <p class="field-note" id="text-note">Confira e corrija a leitura antes de traduzir.</p>
           <p class="status hint" id="input-hint" role="status"></p>
         </div>
@@ -70,7 +70,7 @@
         <button type="button" class="button secondary" id="example">Testar com um exemplo</button>
       </div>
       <p class="field-note" id="translation-quota" role="status"></p>
-      <p class="privacy"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg> A foto e o texto são processados no seu navegador, sem envio para um servidor.</p>
+      <p class="privacy"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg> Fotos, PDFs e textos são processados no seu navegador, sem envio para um servidor.</p>
     </section>
 
     <section id="results" hidden aria-labelledby="results-title">

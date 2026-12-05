@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@tesseract.js-data/por": "1.0.0",
+    "pdfjs-dist": "6.5.438",
     "sirv-cli": "3.0.1",
     "tesseract.js": "7.0.0",
     "tesseract.js-core": "7.0.0"

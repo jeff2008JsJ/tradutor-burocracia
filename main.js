@@ -1,6 +1,7 @@
 import { analyze, exampleText, formalLetter, formatDeadline, isOverdueDeadline, maskTaxIds, whatsappMessages } from "./analysis.js";
 import { monetization } from "./monetization.config.js";
 import { canTranslate, matchesUnlockCode, receiptWhatsAppUrl, remainingTranslations, unlockedKey, usageKey } from "./monetization.js";
+import { isPdf, processPdf } from "./pdf.js";
 import { processPhoto } from "./photo.js";
 import "./style.css";
 
@@ -14,7 +15,7 @@ const ocrProgress = byId("ocr-progress");
 const name = byId("name");
 const details = byId("details");
 const takePhoto = byId("take-photo");
-const choosePhoto = byId("choose-photo");
+const chooseFile = byId("choose-file");
 const inputHint = byId("input-hint");
 const messages = ["letter", "contest", "reply"].map((kind) => ({
   text: byId(`${kind}-text`),
@@ -69,7 +70,7 @@ function openPaywall() {
 
 function setBusy(value) {
   busy = value;
-  for (const control of [takePhoto, choosePhoto, example, documentText]) control.disabled = value;
+  for (const control of [takePhoto, chooseFile, example, documentText]) control.disabled = value;
   translate.disabled = value;
 }
 
@@ -141,7 +142,7 @@ function generateMessages() {
 function translateDocument({ isExample = false } = {}) {
   if (busy) return;
   if (!documentText.value.trim()) {
-    inputHint.textContent = "Primeiro tire ou escolha uma foto, ou cole o texto do documento no campo acima.";
+    inputHint.textContent = "Primeiro tire uma foto, escolha uma foto ou PDF, ou cole o texto do documento no campo acima.";
     documentText.focus();
     return;
   }
@@ -217,7 +218,7 @@ function translateDocument({ isExample = false } = {}) {
   byId("results-title").focus({ preventScroll: true });
 }
 
-function showPhotoFeedback(message, { error = false, progress } = {}) {
+function showFileFeedback(message, { error = false, progress } = {}) {
   if (photoStatus.textContent !== message) photoStatus.textContent = message;
   photoStatus.classList.toggle("status-error", error);
   if (progress == null) ocrProgress.removeAttribute("value");
@@ -225,13 +226,9 @@ function showPhotoFeedback(message, { error = false, progress } = {}) {
   ocrProgress.hidden = progress === undefined;
 }
 
-const photoView = {
-  async readPhoto(file, progress) {
-    const { readPhoto } = await import("./ocr.js");
-    return readPhoto(file, progress);
-  },
+const fileView = {
   setBusy,
-  showFeedback: showPhotoFeedback,
+  showFeedback: showFileFeedback,
   getText: () => documentText.value,
   setText(text) {
     documentText.value = text;
@@ -239,11 +236,28 @@ const photoView = {
   },
 };
 
-async function photoChanged(event) {
+const photoView = {
+  ...fileView,
+  async readPhoto(file, progress) {
+    const { readPhoto } = await import("./ocr.js");
+    return readPhoto(file, progress);
+  },
+};
+
+const pdfView = {
+  ...fileView,
+  async readPdf(file, progress) {
+    const { readPdf } = await import("./pdf-reader.js");
+    return readPdf(file, progress);
+  },
+};
+
+async function fileChanged(event) {
   const file = event.target.files[0];
   event.target.value = "";
   if (!file || busy) return;
-  if (await processPhoto(file, photoView)) {
+  const loaded = isPdf(file) ? await processPdf(file, pdfView) : await processPhoto(file, photoView);
+  if (loaded) {
     documentText.scrollIntoView({ block: "nearest" });
     documentText.focus({ preventScroll: true });
   }
@@ -252,22 +266,22 @@ async function photoChanged(event) {
 documentText.addEventListener("input", documentChanged);
 translate.addEventListener("click", () => translateDocument());
 example.addEventListener("click", () => {
-  showPhotoFeedback("");
+  showFileFeedback("");
   documentText.value = exampleText();
   documentChanged();
   translateDocument({ isExample: true });
 });
 byId("restart").addEventListener("click", () => {
-  photoStatus.textContent = "";
+  showFileFeedback("");
   documentText.value = "";
   documentChanged();
   byId("input-title").scrollIntoView({ block: "start" });
   documentText.focus({ preventScroll: true });
 });
 takePhoto.addEventListener("click", () => byId("camera").click());
-choosePhoto.addEventListener("click", () => byId("file").click());
-byId("camera").addEventListener("change", photoChanged);
-byId("file").addEventListener("change", photoChanged);
+chooseFile.addEventListener("click", () => byId("file").click());
+byId("camera").addEventListener("change", fileChanged);
+byId("file").addEventListener("change", fileChanged);
 name.addEventListener("input", generateMessages);
 details.addEventListener("input", generateMessages);
 
