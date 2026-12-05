@@ -3,9 +3,13 @@ import { monetization } from "./monetization.config.js";
 import { canTranslate, matchesUnlockCode, receiptWhatsAppUrl, remainingTranslations, unlockedKey, usageKey } from "./monetization.js";
 import { isPdf, processPdf } from "./pdf.js";
 import { processPhoto } from "./photo.js";
+import { registerAppShell, setupInstall } from "./pwa-install.js";
 import "./style.css";
 
 const byId = (id) => document.getElementById(id);
+setupInstall(window, byId("install-action"), byId("install-app"), byId("install-instructions"));
+if (import.meta.env.PROD) registerAppShell(import.meta.env.BASE_URL);
+
 const documentText = byId("document-text");
 const translate = byId("translate");
 const example = byId("example");
