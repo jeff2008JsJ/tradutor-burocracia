@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { analyze, exampleText, maskTaxIds, whatsappMessages } from "./analysis.js";
+import { analyze, exampleText, formatDeadline, isOverdueDeadline, maskTaxIds, whatsappMessages } from "./analysis.js";
 
 const today = new Date(2026, 4, 12, 23);
 
@@ -163,6 +163,142 @@ test("explains exam terms without interpreting results or adding results to What
     assert.match(message, /canal seguro/);
     assert.doesNotMatch(message, /232|alterada|glicose/i);
   }
+});
+
+test("explains imaging terminology and gives health-specific next steps and a private reply", () => {
+  const result = analyze("LAUDO MÉDICO – ULTRASSONOGRAFIA ABDOMINAL\nRealização: 12/05/2026\nDiscreto aumento da ecogenicidade. Sem dilatação das vias biliares.\nConclusão: esteatose hepática leve. Correlacionar com os dados clínicos.", today);
+  assert.equal(result.doc.name, "Laudo médico");
+  assert.match(result.doc.summary, /não substitui orientação médica/);
+  assert.match(result.doc.steps[0], /laudo completo.*quem pediu o exame/);
+  assert.match(Object.fromEntries(result.terms)["Esteatose hepática"], /gordura no fígado/);
+  assert.match(Object.fromEntries(result.terms).Ecogenicidade, /reflete o som/);
+  assert.equal(result.deadline, null);
+  assert.equal(result.candidate, null);
+  const [, reply] = whatsappMessages(result, "", "");
+  assert.match(reply, /conversar com a equipe sobre o resultado.*canal seguro/);
+  assert.doesNotMatch(reply, /esteatose|ecogenicidade|12\/05\/2026/i);
+});
+
+test("keeps a return interval separate from the scheduling deadline and emission date", () => {
+  const result = analyze("PEDIDO DE RETORNO MÉDICO\nEmissão: 05/12/2026\nRetornar em 30 dias a contar da emissão.\nAgendar até\n15/01/2027 na recepção.\nProtocolo: MED-123456", new Date(2026, 11, 5));
+  assert.equal(result.doc.name, "Pedido de retorno");
+  assert.match(result.doc.steps[0], /marcar ou confirmar o retorno/);
+  assert.equal(result.deadline.label, "15/01/2027");
+  assert.equal(result.deadline.days, 41);
+  assert.deepEqual(result.earlierDeadlines, []);
+  assert.deepEqual(result.relativeDeadlines, ["Retornar em 30 dias a contar da emissão"]);
+  for (const message of whatsappMessages(result, "", "")) {
+    assert.match(message, /15\/01\/2027.*Retornar em 30 dias a contar da emissão/);
+    assert.match(message, /canal seguro/);
+    assert.doesNotMatch(message, /05\/12\/2026|MED-123456/);
+  }
+  assert.match(whatsappMessages(result, "", "")[1], /confirmar o prazo e como agendar o retorno/);
+});
+
+test("does not invent a date or count treatment durations as return deadlines", () => {
+  const result = analyze("Guia de retorno\nEmissão: 11/05/2026\nRetorno em 10 dias úteis após a consulta.\nUsar por 7 dias.", today);
+  assert.equal(result.deadline, null);
+  assert.equal(result.candidate, null);
+  assert.deepEqual(result.relativeDeadlines, ["Retorno em 10 dias úteis após a consulta"]);
+  assert.deepEqual(analyze("Contrato\nRetornar em 30 dias", today).relativeDeadlines, []);
+});
+
+test("keeps the discharge date as a reference inside the scheduling interval", () => {
+  const instruction = "Agendar até 30 dias após a alta (12/05/2026)";
+  const result = analyze(`Guia de retorno\r\n${instruction}`, today);
+  assert.equal(result.deadline, null);
+  assert.equal(result.candidate, null);
+  assert.deepEqual(result.relativeDeadlines, [instruction]);
+  const [, reply] = whatsappMessages(result, "", "");
+  assert.ok(reply.includes(`Orientação de prazo: ${instruction}.`));
+  assert.doesNotMatch(reply, /Data indicada no documento:/);
+  const withDeadline = analyze(`Guia de retorno\n${instruction}. Agendar até 22/05/2026`, today);
+  assert.equal(withDeadline.deadline.label, "22/05/2026");
+});
+
+test("defines hemoglobin without inferring a diagnosis from a flagged result", () => {
+  const result = analyze("Hemograma\nHemoglobina: 10,8 g/dL (referência: 12,0 a 16,0) - baixa", today);
+  assert.match(Object.fromEntries(result.terms).Hemoglobina, /leva oxigênio/);
+  assert.match(result.doc.summary, /não confirma uma doença/);
+  assert.match(result.doc.steps[0], /resultados marcados como fora da faixa/);
+  assert.doesNotMatch(whatsappMessages(result, "", "")[1], /hemoglobina|10,8|baixa/i);
+});
+
+test("keeps business-day units and their starting events in the instruction and reply", () => {
+  for (const instruction of ["Retornar em 1 dia útil após a alta", "Retornar em 3 dias úteis após o exame"]) {
+    const result = analyze(`Guia de retorno\n${instruction}`, today);
+    assert.deepEqual(result.relativeDeadlines, [instruction]);
+    assert.ok(whatsappMessages(result, "", "")[1].includes(`${instruction}.`));
+  }
+});
+
+test("prioritizes the earlier scheduling deadline and labels both medical dates", () => {
+  for (const returnDate of ["10/06/2026", "22/05/2026"]) {
+    const result = analyze(`Guia de retorno\nAgendar até 22/05/2026\nRetornar em ${returnDate}`, today);
+    assert.equal(formatDeadline(result.deadline), "Agendar até 22/05/2026");
+    assert.deepEqual(result.earlierDeadlines.map(formatDeadline), [`Retorno em ${returnDate}`]);
+    for (const message of whatsappMessages(result, "", "")) {
+      assert.ok(message.includes("Agendar até 22/05/2026."));
+      assert.ok(message.includes(`Retorno em ${returnDate}.`));
+    }
+  }
+});
+
+test("recognizes common wording between a scheduling cutoff and its date", () => {
+  for (const wording of ["até o dia", "até dia", "até a data de"]) {
+    const result = analyze(`Guia de retorno\nAgendar ${wording} 22/05/2026`, today);
+    assert.equal(formatDeadline(result.deadline), "Agendar até 22/05/2026");
+    assert.match(whatsappMessages(result, "", "")[1], /Agendar até 22\/05\/2026/);
+  }
+});
+
+test("does not surface historical return labels as deadlines", () => {
+  const history = "Último retorno: 08/05/2026\nRetorno anterior: 18/05/2026";
+  const withoutDeadline = analyze(`Guia de retorno\n${history}`, today);
+  assert.equal(withoutDeadline.deadline, null);
+  assert.equal(withoutDeadline.candidate, null);
+
+  const result = analyze(`Guia de retorno\n${history}\nAgendar até 22/05/2026\nRetorno: 10/06/2026`, today);
+  assert.equal(formatDeadline(result.deadline), "Agendar até 22/05/2026");
+  assert.deepEqual(result.earlierDeadlines.map(formatDeadline), ["Retorno em 10/06/2026"]);
+  assert.doesNotMatch(whatsappMessages(result, "", "")[1], /(?:08|18)\/05\/2026/);
+});
+
+test("keeps an overdue deadline distinct from a past appointment", () => {
+  const result = analyze("Guia de retorno\nRetorno em 08/05/2026\nPrazo para retornar em 10/05/2026", today);
+  assert.equal(formatDeadline(result.deadline), "Prazo para retornar em 10/05/2026");
+  assert.equal(isOverdueDeadline(result.deadline), true);
+  const [appointment] = result.earlierDeadlines;
+  assert.equal(formatDeadline(appointment), "Retorno em 08/05/2026");
+  assert.equal(isOverdueDeadline(appointment), false);
+  const [, reply] = whatsappMessages(result, "", "");
+  assert.match(reply, /Prazo para retornar em 10\/05\/2026\. Prazo vencido\./);
+  assert.doesNotMatch(reply, /Retorno em 08\/05\/2026\. Prazo vencido\./);
+});
+
+test("recognizes a scheduling cutoff after a reference to the last return", () => {
+  for (const context of ["Após o último retorno,", "Após o último retorno em 08/05/2026,"]) {
+    const result = analyze(`Guia de retorno\n${context} agendar até 22/05/2026`, today);
+    assert.equal(formatDeadline(result.deadline), "Agendar até 22/05/2026");
+    assert.deepEqual(result.earlierDeadlines, []);
+    assert.doesNotMatch(whatsappMessages(result, "", "")[1], /08\/05\/2026/);
+  }
+});
+
+test("keeps negated return instructions without turning them into deadlines", () => {
+  for (const instruction of ["Não agendar até o dia 22/05/2026 sem confirmação.", "Não retornar até 22/05/2026", "Não agendar até 30 dias após a alta."]) {
+    const result = analyze(`Guia de retorno\n${instruction}`, today);
+    assert.equal(result.deadline, null);
+    assert.equal(result.candidate, null);
+    assert.deepEqual(result.relativeDeadlines, []);
+    assert.deepEqual(result.medicalInstructions, [instruction]);
+    const [, reply] = whatsappMessages(result, "", "");
+    assert.match(reply, /confirmar a orientação sobre quando devo marcar o retorno/);
+    assert.doesNotMatch(reply, /22\/05\/2026|30 dias/);
+  }
+  const mixed = analyze("Guia de retorno\nNão agendar até o dia 22/05/2026; agendar até 25/05/2026.", today);
+  assert.equal(formatDeadline(mixed.deadline), "Agendar até 25/05/2026");
+  assert.deepEqual(mixed.medicalInstructions, ["Não agendar até o dia 22/05/2026"]);
 });
 
 test("recognizes common document types and falls back on unknown text", () => {

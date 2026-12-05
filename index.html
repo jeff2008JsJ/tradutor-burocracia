@@ -94,7 +94,7 @@
       <section class="card messages" aria-labelledby="messages-title">
         <div class="section-heading">
           <span class="step-number" aria-hidden="true">03</span>
-          <div><h2 id="messages-title">Mensagens para WhatsApp</h2><p>Personalize e revise antes de enviar ao contato oficial. Isso não substitui um recurso formal.</p></div>
+          <div><h2 id="messages-title">Mensagens para WhatsApp</h2><p id="message-help">Personalize e revise antes de enviar ao contato oficial. Isso não substitui um recurso formal.</p></div>
         </div>
         <div class="personalize">
           <label>Seu nome (opcional)<input id="name" type="text" placeholder="Como quer se apresentar" autocomplete="name" maxlength="100"></label>
@@ -103,7 +103,7 @@
         <p class="field-note">CPF e CNPJ identificados são ocultados. Evite incluir números de documento, dados bancários ou resultados de exames. Alterar os campos acima recria os dois textos.</p>
         <div class="result-grid message-grid">
           <article>
-            <label for="contest-text">Para contestar</label>
+            <label id="contest-label" for="contest-text">Para contestar</label>
             <p class="field-note message-hint" id="contest-hint">Use se você discorda do documento ou acha que há um erro.</p>
             <textarea id="contest-text" rows="10" aria-describedby="contest-hint"></textarea>
             <div class="message-actions"><button type="button" class="button secondary" id="contest-copy">Copiar</button><a class="button primary" id="contest-link" target="_blank" rel="noopener noreferrer">Abrir no WhatsApp</a></div>
