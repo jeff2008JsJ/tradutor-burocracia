@@ -628,6 +628,29 @@ test("detects and redacts tax IDs with OCR whitespace around separators", () => 
   assert.equal(maskTaxIds(ordinaryNumbers), ordinaryNumbers);
 });
 
+test("masks the whole CNPJ after a state registration without changing the registration", () => {
+  for (const cnpj of ["12.345.678/0001-90", "12 . 345.678 / 0001 - 90", "12345678000190"]) {
+    const text = "Inscrição estadual 000.000.000 - ";
+    assert.equal(maskTaxIds(text + cnpj), text + "[documento oculto]");
+  }
+  assert.equal(maskTaxIds("CPF 123.456.789-09/CNPJ 12.345.678/0001-90"), "CPF [documento oculto]/CNPJ [documento oculto]");
+});
+
+test("preserves an invoice number and the date that follows in dispute drafts", () => {
+  const result = analyze("Boleto", today);
+  for (const details of ["NF 123.456.789 - 05/12/2026", "NF 123.456.789 - 05 / 12 / 2026"]) {
+    assert.equal(maskTaxIds(details), details);
+    assert.equal(Object.fromEntries(analyze(details, today).fields).CPF, undefined);
+    assert.ok(formalLetter(result, "", details).includes(details));
+    assert.ok(whatsappMessages(result, "", details).every((message) => message.includes(details)));
+  }
+});
+
+test("does not combine separate paragraphs to form a tax ID", () => {
+  const text = "NF 123.456.789 -\n\n09 dias";
+  assert.equal(maskTaxIds(text), text);
+});
+
 test("preserves user-provided phone numbers without exposing identifiable CPFs", () => {
   const result = analyze("Boleto\nEmpresa: Teste (98765432100)", today);
   const details = "Tel.: 11912345678 ou (11) 91234-5678; CPF: 12345678909 ou 123.456.789-09";

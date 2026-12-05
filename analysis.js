@@ -12,11 +12,16 @@ export function exampleText(now = new Date()) {
 
 const normalize = (text) => text.normalize("NFD").replace(/\p{Mark}/gu, "").toLowerCase();
 const INSS_HEADER = /^(?:inss\b|instituto nacional do seguro social\b|(?:notificacao|comunicado|carta|intimacao)\b.*\b(?:inss|instituto nacional do seguro social)\b)/;
-const FORMATTED_CPF = /(?<!\d)(?:\d{3}\s*\.\s*\d{3}\s*\.\s*\d{3}\s*-\s*\d{2}|\d{3}[ \t\u00a0]+\d{3}[ \t\u00a0]+\d{3}[ \t\u00a0]+\d{2})(?!\d)/;
-const FORMATTED_CNPJ = /(?<!\d)\d{2}\s*\.\s*\d{3}\s*\.\s*\d{3}\s*\/\s*\d{4}\s*-\s*\d{2}(?!\d)/;
-const CPF_INLINE_SPACE = String.raw`[^\S\r\n\u2028\u2029]*`;
-const CPF_WRAPPED_LINE = String.raw`(?:\r\n|[\r\n\u2028\u2029])${CPF_INLINE_SPACE}`;
-const CPF_GAP = `${CPF_INLINE_SPACE}(?:(?::${CPF_INLINE_SPACE})?(?:${CPF_WRAPPED_LINE})?|${CPF_WRAPPED_LINE}:${CPF_INLINE_SPACE})`;
+const ID_INLINE_SPACE = String.raw`[^\S\r\n\u2028\u2029]*`;
+const ID_WRAPPED_LINE = String.raw`(?:\r\n|[\r\n\u2028\u2029])${ID_INLINE_SPACE}`;
+const ID_SEPARATOR_SPACE = `${ID_INLINE_SPACE}(?:${ID_WRAPPED_LINE})?`;
+const idSeparator = (separator) => `${ID_SEPARATOR_SPACE}${separator}${ID_SEPARATOR_SPACE}`;
+const ID_DOT = idSeparator(String.raw`\.`);
+const ID_SLASH = idSeparator("/");
+const ID_HYPHEN = idSeparator("-");
+const FORMATTED_CPF = new RegExp(String.raw`(?<!\d)(?:\d{3}${ID_DOT}\d{3}${ID_DOT}\d{3}${ID_HYPHEN}\d{2}|\d{3}[ \t\u00a0]+\d{3}[ \t\u00a0]+\d{3}[ \t\u00a0]+\d{2})(?!\d|\.\d|${ID_SLASH}\d)`);
+const FORMATTED_CNPJ = new RegExp(String.raw`(?<!\d)\d{2}${ID_DOT}\d{3}${ID_DOT}\d{3}${ID_SLASH}\d{4}${ID_HYPHEN}\d{2}(?!\d)`);
+const CPF_GAP = `${ID_INLINE_SPACE}(?:(?::${ID_INLINE_SPACE})?(?:${ID_WRAPPED_LINE})?|${ID_WRAPPED_LINE}:${ID_INLINE_SPACE})`;
 const LABELED_CPF = new RegExp(String.raw`(\bcpf${CPF_GAP}(?:n(?:[º°]|o\.|[úu]mero)${CPF_GAP})?)\d{11}(?!\d)`, "i");
 const HIDDEN_TAX_ID = "[documento oculto]";
 
@@ -461,9 +466,9 @@ export function analyze(text, now = new Date()) {
 export function maskTaxIds(text, { preserveBarePhone = false, compact = false } = {}) {
   const placeholder = compact ? "[oculto]" : HIDDEN_TAX_ID;
   const masked = text
-    .replaceAll(new RegExp(FORMATTED_CPF, "g"), placeholder)
     .replaceAll(new RegExp(FORMATTED_CNPJ, "g"), placeholder)
-    .replace(/(?<!\d)\d{14}(?!\d)/g, placeholder);
+    .replace(/(?<!\d)\d{14}(?!\d)/g, placeholder)
+    .replaceAll(new RegExp(FORMATTED_CPF, "g"), placeholder);
   return preserveBarePhone
     ? masked.replaceAll(new RegExp(LABELED_CPF, "gi"), `$1${placeholder}`)
     : masked.replace(/(?<!\d)\d{11}(?!\d)/g, placeholder);
