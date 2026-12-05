@@ -117,6 +117,8 @@ const DEADLINE = /\b(prazo|data limite|vencimento|vence|pagar ate|defesa ate|res
 const UNTIL_DATE = /\bate(?:\s+(?:o\s+)?dia)?\s*$/;
 const DIRECT_DEADLINE = /(?:\bvence(?:\s+em)?|:)\s*$/;
 const EXTENSION = /\b(?:prorrogad[oa]s?|prorrogacao)(?:\s+do\s+prazo)?\s+ate\b/;
+const DATE_ALTERNATIVE = /^(?:[,/]\s*|(?:,\s*)?(?:ou|e)\s*)$/;
+const DATE_REFERENCE = /\b(?:conforme|referente a|fatura de|cobranca de)\b/;
 const NON_DEADLINE = /\b(emissao|coleta|nascimento|realizacao|autuacao em|publicacao|assinatura|infracao em)\b/;
 const COUNT_WORD = "(?:um|uma|dois|duas|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|catorze|quatorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento)";
 const DURATION = String.raw`(?:\d+(?:\s*\(\s*\p{L}+(?:\s+\p{L}+)*\s*\))?|${COUNT_WORD}(?:\s+e\s+${COUNT_WORD})*)\s+(?:horas?|dias?|semanas?|m[eê]s(?:es)?)\b`;
@@ -135,6 +137,7 @@ function isAnchorPrefix(text) {
 function datesFrom(text, now) {
   const today = dayNumber(now.getFullYear(), now.getMonth() + 1, now.getDate());
   const dates = new Map();
+  const ambiguousDeadlines = new Set();
   const lines = text.split(/\r?\n/);
   for (const [index, line] of lines.entries()) {
     const matches = [...line.matchAll(DATE)];
@@ -144,6 +147,14 @@ function datesFrom(text, now) {
     let pendingDeadline;
     let clauseDeadline;
     let hasRelativeDuration = false;
+    const alternatives = new Set();
+    const collectAmbiguity = () => {
+      if (!alternatives.size) return;
+      clauseDeadline.explicit = false;
+      ambiguousDeadlines.add(clauseDeadline.label);
+      for (const label of alternatives) ambiguousDeadlines.add(label);
+      alternatives.clear();
+    };
     for (const [position, match] of matches.entries()) {
       const [, d, numericMonth, writtenMonth, y] = match;
       const m = numericMonth ? +numericMonth : MONTHS.indexOf(normalize(writtenMonth)) + 1;
@@ -154,6 +165,7 @@ function datesFrom(text, now) {
       const previous = lines[index - 1]?.trim() ?? "";
       const clauses = (prefix || (line.trimStart().startsWith(match[0]) && ![...previous.matchAll(DATE)].length ? previous : "")).split(CLAUSE_BOUNDARY);
       if (clauses.length > 1) {
+        collectAmbiguity();
         pendingDeadline = undefined;
         clauseDeadline = undefined;
         hasRelativeDuration = false;
@@ -172,6 +184,7 @@ function datesFrom(text, now) {
       const extendsDeadline = hasUntilMarker && EXTENSION.test(dateContext);
       const hasDeadlineLabel = DEADLINE.test(dateContext) || (hasRelativeDuration && hasUntilMarker);
       const hasDirectMarker = hasUntilMarker || DIRECT_DEADLINE.test(dateContext);
+      const isReference = DATE_REFERENCE.test(dateContext);
       const historical = startsValidity || Boolean(anchorsDuration) || NON_DEADLINE.test(normalize(context));
       const endsValidity = match.index === validityEnd;
       const moveDeadline = pendingDeadline && hasDirectMarker && !hasDeadlineLabel && !historical && !lastRelative && !endsValidity;
@@ -179,16 +192,20 @@ function datesFrom(text, now) {
       if (moveDeadline) pendingDeadline.explicit = false;
       if (explicit && extendsDeadline && clauseDeadline) clauseDeadline.explicit = false;
       const date = { label: `${d.padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`, days: epoch - today, explicit, historical: !explicit && historical };
+      if (explicit && (moveDeadline || extendsDeadline)) alternatives.clear();
+      else if (explicit) collectAmbiguity();
+      else if (clauseDeadline && date.label !== clauseDeadline.label && !historical && !lastRelative && !isReference && (pendingDeadline || DATE_ALTERNATIVE.test(dateContext))) alternatives.add(date.label);
       if (explicit || historical || lastRelative) pendingDeadline = explicit && !endsValidity && !hasDirectMarker ? date : undefined;
       if (explicit) clauseDeadline = date;
       lineDates.push(date);
     }
+    collectAmbiguity();
     for (const date of lineDates) {
       const existing = dates.get(date.label);
       if (!existing || date.explicit || (existing.historical && !date.historical)) dates.set(date.label, date);
     }
   }
-  return [...dates.values()].sort((a, b) => b.days - a.days);
+  return { dates: [...dates.values()].sort((a, b) => b.days - a.days), ambiguousDeadlines: [...ambiguousDeadlines] };
 }
 
 function relativeDeadlinesFrom(text) {
@@ -226,7 +243,7 @@ export function analyze(text, now = new Date()) {
     ?? documents.find(({ pattern }) => pattern.test(plain))
     ?? documents.find(({ weakPattern }) => weakPattern?.test(plain))
     ?? fallback;
-  const dates = datesFrom(text, now);
+  const { dates, ambiguousDeadlines } = datesFrom(text, now);
   const explicit = dates.filter((date) => date.explicit);
   const deadline = explicit[0] ?? null;
   const earlierDeadlines = explicit.slice(1).reverse();
@@ -247,7 +264,7 @@ export function analyze(text, now = new Date()) {
     const expression = normalized === "valor de referencia" ? "referencias?|valores? de referencia" : normalized === "alterado" ? "alterad[oa]s?" : normalized;
     return new RegExp(`\\b(?:${expression})\\b`).test(plain);
   });
-  return { doc, fields, terms, deadline, earlierDeadlines, candidate, ...relativeDeadlinesFrom(text), issuer, reference, amounts };
+  return { doc, fields, terms, deadline, earlierDeadlines, candidate, ambiguousDeadlines, ...relativeDeadlinesFrom(text), issuer, reference, amounts };
 }
 
 export function maskTaxIds(text, { preserveBarePhone = false } = {}) {

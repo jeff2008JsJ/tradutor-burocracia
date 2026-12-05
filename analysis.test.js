@@ -77,6 +77,15 @@ test("replaces an earlier due date with an explicit extension", () => {
   }
 });
 
+test("returns ambiguous dates for confirmation without choosing one as the deadline", () => {
+  for (const text of ["Prazo: 20/05/2026 ou 30/05/2026", "Prazo para contestar 20/05/2026, 30/05/2026"]) {
+    const result = analyze(text, today);
+    assert.equal(result.deadline, null);
+    assert.deepEqual(result.ambiguousDeadlines, ["20/05/2026", "30/05/2026"]);
+    assert.doesNotMatch(whatsappMessages(result, "", "")[1], /Data indicada no documento/);
+  }
+});
+
 test("recognizes a relative deadline with a parenthesized written duration", () => {
   for (const text of [
     "Prazo de 7 (sete) dias úteis a partir de 14 de maio de 2026",
