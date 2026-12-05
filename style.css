@@ -54,6 +54,9 @@ textarea { resize: vertical; }
 textarea::placeholder, input::placeholder { color: #55685b; }
 .field-note, .status { margin-top: .38rem; color: var(--muted); font-size: .8rem; line-height: 1.4; }
 .status:empty { display: none; }
+.upload-panel .status-error { color: #8c3524; }
+#ocr-progress { display: block; width: min(100%, 15rem); margin-top: .4rem; accent-color: var(--green); }
+.upload-panel #photo-status:empty { display: block; margin: 0; }
 .input-actions { margin-top: .85rem; }
 .privacy { display: flex; align-items: flex-start; gap: .35rem; margin-top: .9rem; font-size: .8rem; color: var(--muted); line-height: 1.45; }
 .privacy svg { flex: 0 0 auto; margin-top: .08rem; }
