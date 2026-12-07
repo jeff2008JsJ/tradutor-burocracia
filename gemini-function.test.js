@@ -77,7 +77,13 @@ test("the function enforces Origin allowlist for production, Netlify previews, a
     const ok = await handler(post({ text: "Multa" }, { origin }));
     assert.equal(ok.status, 200);
   }
-  assert.equal(fetch.mock.callCount(), 3);
+  const customDeploy = await handler(new Request("https://meu-descomplica.netlify.app/.netlify/functions/gemini", {
+    method: "POST",
+    headers: { origin: "https://meu-descomplica.netlify.app" },
+    body: JSON.stringify({ text: "Multa" }),
+  }));
+  assert.equal(customDeploy.status, 200);
+  assert.equal(fetch.mock.callCount(), 4);
 });
 
 test("the function rate-limits repeated requests per IP", async (t) => {

@@ -28,8 +28,15 @@ function json(data, status, headers = {}) {
   return Response.json(data, { status, headers: { ...headers, "Cache-Control": "no-store", Vary: "Origin" } });
 }
 
-export function isAllowedOrigin(origin) {
+export function isAllowedOrigin(origin, requestUrl) {
   if (!origin) return false;
+  if (requestUrl) {
+    try {
+      if (origin === new URL(requestUrl).origin) return true;
+    } catch {
+      // Fall back to explicit allowlist checks.
+    }
+  }
   const extraOrigins = (process.env.ALLOWED_ORIGINS || "")
     .split(",")
     .map((item) => item.trim())
@@ -84,7 +91,7 @@ function wrapDocument(text) {
 export default async function handler(request, context) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, { Allow: "POST" });
   const origin = request.headers.get("origin")?.trim() || "";
-  if (!isAllowedOrigin(origin)) return json({ error: "forbidden_origin" }, 403);
+  if (!isAllowedOrigin(origin, request.url)) return json({ error: "forbidden_origin" }, 403);
 
   const limit = checkRateLimit(clientIp(request, context));
   if (!limit.allowed) return json({ error: "rate_limited" }, 429, { "Retry-After": String(limit.retryAfter) });
