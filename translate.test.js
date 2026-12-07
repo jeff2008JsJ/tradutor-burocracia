@@ -54,3 +54,9 @@ test("the browser analyzes oversized text locally without transmitting it", asyn
   assert.deepEqual(await translateText(text, fetch), { source: "local", result: analyze(text) });
   assert.equal(fetch.mock.callCount(), 0);
 });
+
+test("localOnly mode analyzes in the browser without calling the Gemini function", async (t) => {
+  const fetch = t.mock.fn();
+  assert.deepEqual(await translateText(document, fetch, { localOnly: true }), { source: "local", result: analyze(document) });
+  assert.equal(fetch.mock.callCount(), 0);
+});

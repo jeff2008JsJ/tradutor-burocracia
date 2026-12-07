@@ -2,7 +2,15 @@ const scope = new URL(self.registration.scope);
 const cachePrefix = `descomplica-shell:${scope.href}:`;
 const worker = new URL(self.location.href);
 const cacheName = cachePrefix + worker.search;
-const assets = new Set([new URL("icon.svg", scope).href, ...worker.searchParams.getAll("entry")]);
+const assets = new Set([new URL("icon.svg", scope).href]);
+for (const entry of worker.searchParams.getAll("entry")) {
+  try {
+    const entryUrl = new URL(entry, scope);
+    if (entryUrl.origin === scope.origin) assets.add(entryUrl.href);
+  } catch {
+    // Ignore malformed entry URLs.
+  }
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(cacheName).then((cache) =>

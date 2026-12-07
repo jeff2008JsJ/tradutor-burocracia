@@ -14,6 +14,7 @@ if (import.meta.env.PROD) registerAppShell(import.meta.env.BASE_URL);
 const documentText = byId("document-text");
 const translate = byId("translate");
 const example = byId("example");
+const localOnly = byId("local-only");
 const results = byId("results");
 const photoStatus = byId("photo-status");
 const ocrProgress = byId("ocr-progress");
@@ -75,7 +76,9 @@ function openPaywall() {
 
 function setBusy(value) {
   busy = value;
-  for (const control of [takePhoto, chooseFile, example, documentText]) control.disabled = value;
+  for (const control of [takePhoto, chooseFile, example, documentText, localOnly]) {
+    if (control) control.disabled = value;
+  }
   translate.disabled = value;
 }
 
@@ -157,11 +160,12 @@ async function translateDocument({ isExample = false } = {}) {
     openPaywall();
     return;
   }
+  const useLocalOnly = Boolean(localOnly?.checked);
   setBusy(true);
   inputHint.textContent = "Traduzindo o documento…";
   let source;
   try {
-    ({ source, result } = await translateText(documentText.value));
+    ({ source, result } = await translateText(documentText.value, undefined, { localOnly: useLocalOnly }));
   } finally {
     setBusy(false);
     inputHint.textContent = "";
@@ -173,7 +177,9 @@ async function translateDocument({ isExample = false } = {}) {
   byId("doc-type").textContent = doc.name;
   byId("analysis-source").textContent = source === "gemini"
     ? "Explicado por IA (Gemini) · Dados e prazos identificados por regras locais"
-    : "Regras locais";
+    : useLocalOnly
+      ? "Regras locais (sem envio para IA)"
+      : "Regras locais";
   const hasOverdueDeadline = isMedical && deadline && [deadline, ...otherDeadlines].some(isOverdueDeadline);
   byId("summary").textContent = hasOverdueDeadline ? `${doc.summary} Atenção: há um prazo vencido no documento.` : doc.summary;
   byId("alerts-card").hidden = !alerts.length;

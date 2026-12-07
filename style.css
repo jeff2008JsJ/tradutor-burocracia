@@ -60,6 +60,8 @@ textarea::placeholder, input::placeholder { color: #55685b; }
 #ocr-progress { display: block; width: min(100%, 15rem); margin-top: .4rem; accent-color: var(--green); }
 .upload-panel #photo-status:empty { display: block; margin: 0; }
 .input-actions { margin-top: .85rem; }
+.local-only-option { display: flex; align-items: flex-start; gap: .5rem; margin-top: .75rem; font-size: .875rem; font-weight: 600; color: var(--ink); line-height: 1.4; cursor: pointer; }
+.local-only-option input { margin: .18rem 0 0; width: 1.05rem; height: 1.05rem; flex: 0 0 auto; accent-color: var(--green); }
 .hint { color: #8a3b12; font-weight: 650; }
 .privacy { display: flex; align-items: flex-start; gap: .35rem; margin-top: .9rem; font-size: .875rem; color: var(--muted); line-height: 1.45; }
 .privacy svg { flex: 0 0 auto; margin-top: .08rem; }

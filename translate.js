@@ -1,10 +1,10 @@
 import { analyze, maskTaxIds } from "./analysis.js";
 import { maxDocumentLength, readExplanation } from "./gemini-response.js";
 
-export async function translateText(text, fetchExplanation = fetch) {
+export async function translateText(text, fetchExplanation = fetch, { localOnly = false } = {}) {
   let explanation;
   const trimmed = text.trim();
-  if (trimmed && text.length <= maxDocumentLength) {
+  if (!localOnly && trimmed && text.length <= maxDocumentLength) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10_000);
     try {
