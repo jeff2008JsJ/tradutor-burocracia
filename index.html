@@ -86,6 +86,10 @@
         <button type="button" class="button primary" id="translate">Traduzir documento <span aria-hidden="true">→</span></button>
         <button type="button" class="button secondary" id="example">Testar com um exemplo</button>
       </div>
+      <label class="local-only-option">
+        <input type="checkbox" id="local-only">
+        <span>Traduzir só no navegador (sem enviar texto para a IA — recomendado para exames e documentos sensíveis)</span>
+      </label>
       <p class="field-note" id="translation-quota" role="status"></p>
       <p class="privacy"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg> Fotos e PDFs são lidos no navegador, inclusive por OCR, e os arquivos não são enviados. Ao traduzir, só o texto é enviado à função do app, com CPFs e CNPJs identificados ocultos. Se a IA estiver configurada, a função envia esse texto ao Gemini (Google). Sem resposta da IA, a explicação usa regras no navegador. Remova outros dados sensíveis antes de traduzir.</p>
     </section>
@@ -193,7 +197,6 @@
   <footer class="shell">
     <p>Esta ferramenta não substitui orientação jurídica ou médica.</p>
     <button type="button" class="button secondary" id="cookie-preferences" aria-controls="cookie-banner" aria-expanded="false" hidden>Preferências de cookies</button>
-    <a href="https://app.devin.ai/sessions/daa6fbd24c634054b23357ee590b7e27">Pedir mudanças ↗</a>
   </footer>
   <script type="module" src="/main.js"></script>
 </body>
