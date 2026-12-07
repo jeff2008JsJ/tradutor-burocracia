@@ -55,3 +55,14 @@ O limite e o desbloqueio usam o armazenamento local do navegador e podem ser con
 3. Clique em **Deploy**. O arquivo `netlify.toml` já configura o Node.js 24, o comando `npm run build` e a pasta de publicação `dist`. Mantenha a base padrão do Vite (`/`): não é necessário definir `VITE_BASE_PATH`.
 
 Após a primeira publicação bem-sucedida, o Netlify exibe o endereço público `*.netlify.app` no painel do projeto. Novos commits em `main` disparam uma publicação automaticamente.
+
+## Ativar a medição de visitas com Google Analytics 4
+
+1. No Google Analytics, abra **Administrador → Fluxos de dados** e crie ou selecione um fluxo **Web** para o site. Copie o **ID de medição** (no formato `G-...`).
+2. No fluxo Web, **desative a Medição otimizada** antes de ativar a integração. O app já registra os eventos abaixo; a coleta automática de cliques externos poderia registrar URLs do WhatsApp que contêm mensagens do usuário.
+3. No painel do projeto Netlify, abra **Site configuration → Environment variables** e adicione `VITE_GA_MEASUREMENT_ID` com o ID copiado. Se a interface permitir escolher o escopo, inclua **Builds**, e selecione o contexto de deploy em que deseja medir visitas (por exemplo, **Production**). Esse ID é público no site gerado e não é uma chave secreta.
+4. Em **Deploys**, acione **Trigger deploy → Deploy site** para gerar uma nova versão com o ID. No site publicado, aceite os cookies de medição e confirme uma visita no relatório **Em tempo real** do GA4. Em uma janela privativa separada, recuse e confirme que a tag não é carregada na aba **Rede** do navegador.
+
+Sem o ID ou sem aceite, o site não carrega o Google Analytics nem envia eventos de medição. A escolha vale para o navegador e pode ser alterada em **Preferências de cookies** no rodapé, sem afetar a tradução ou o acesso pago. Se o visitante retirar o aceite, o app interrompe a medição e tenta remover os cookies do Analytics; isso não apaga dados já enviados.
+
+Com aceite, o app registra `page_view` (visita), `translation_completed` (tradução concluída, incluindo o exemplo), `pix_opened` (abertura da oferta que exibe o Pix) e `whatsapp_click` (clique em um link do WhatsApp). Os eventos do app não incluem texto de documentos, mensagens, chaves Pix nem URLs de destino.
