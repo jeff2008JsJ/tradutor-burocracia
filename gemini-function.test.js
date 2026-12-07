@@ -95,6 +95,23 @@ test("the function rate-limits repeated requests per IP", async (t) => {
   assert.equal(fetch.mock.callCount(), 3);
 });
 
+test("rate limit saturation does not clear active counters for already-limited IPs", async (t) => {
+  t.mock.property(process, "env", {
+    ...process.env,
+    GEMINI_API_KEY: "server-key",
+    GEMINI_RATE_LIMIT_MAX: "1",
+    GEMINI_RATE_LIMIT_WINDOW_MS: "60000",
+    GEMINI_RATE_LIMIT_MAX_IPS: "2",
+  });
+  const fetch = t.mock.method(globalThis, "fetch", async () => candidate(JSON.stringify(explanation)));
+
+  assert.equal((await handler(post({ text: "Multa" }), { ip: "203.0.113.1" })).status, 200);
+  assert.equal((await handler(post({ text: "Multa" }), { ip: "203.0.113.2" })).status, 200);
+  assert.equal((await handler(post({ text: "Multa" }), { ip: "203.0.113.3" })).status, 429);
+  assert.equal((await handler(post({ text: "Multa" }), { ip: "203.0.113.1" })).status, 429);
+  assert.equal(fetch.mock.callCount(), 2);
+});
+
 test("the function rejects methods, invalid bodies and oversized documents without calling Gemini", async (t) => {
   t.mock.property(process, "env", { ...process.env, GEMINI_API_KEY: "server-key" });
   const fetch = t.mock.method(globalThis, "fetch", async () => candidate(JSON.stringify(explanation)));

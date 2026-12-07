@@ -50,21 +50,25 @@ function clientIp(request, context) {
 function checkRateLimit(ip, now = Date.now()) {
   const windowMs = Number(process.env.GEMINI_RATE_LIMIT_WINDOW_MS) || defaultRateLimitWindowMs;
   const maxRequests = Number(process.env.GEMINI_RATE_LIMIT_MAX) || defaultRateLimitMax;
-  if (rateLimitStore.size >= maxTrackedIps) {
+  const maxEntries = Number(process.env.GEMINI_RATE_LIMIT_MAX_IPS) || maxTrackedIps;
+  const current = rateLimitStore.get(ip);
+  if (current && now < current.resetAt) {
+    if (current.count >= maxRequests) {
+      return { allowed: false, retryAfter: Math.max(1, Math.ceil((current.resetAt - now) / 1000)) };
+    }
+    current.count += 1;
+    return { allowed: true, retryAfter: 0 };
+  }
+  if (current) rateLimitStore.delete(ip);
+  if (rateLimitStore.size >= maxEntries) {
     for (const [key, entry] of rateLimitStore) {
       if (now >= entry.resetAt) rateLimitStore.delete(key);
     }
-    if (rateLimitStore.size >= maxTrackedIps) rateLimitStore.clear();
+    if (rateLimitStore.size >= maxEntries) {
+      return { allowed: false, retryAfter: Math.max(1, Math.ceil(windowMs / 1000)) };
+    }
   }
-  const current = rateLimitStore.get(ip);
-  if (!current || now >= current.resetAt) {
-    rateLimitStore.set(ip, { count: 1, resetAt: now + windowMs });
-    return { allowed: true, retryAfter: 0 };
-  }
-  if (current.count >= maxRequests) {
-    return { allowed: false, retryAfter: Math.max(1, Math.ceil((current.resetAt - now) / 1000)) };
-  }
-  current.count += 1;
+  rateLimitStore.set(ip, { count: 1, resetAt: now + windowMs });
   return { allowed: true, retryAfter: 0 };
 }
 
