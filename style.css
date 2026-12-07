@@ -100,6 +100,11 @@ textarea::placeholder, input::placeholder { color: #55685b; }
 .redemption form { margin-top: .6rem; }
 .redemption form .button { margin-top: .5rem; }
 .restart { display: flex; justify-content: center; margin-top: 1rem; }
+.cookie-banner { display: flex; flex-wrap: wrap; align-items: center; gap: .85rem 1.4rem; margin-top: 1rem; }
+.cookie-banner > div:first-child { flex: 1 1 30rem; }
+.cookie-banner p { margin-top: .35rem; color: var(--muted); font-size: .94rem; line-height: 1.45; }
+.cookie-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.cookie-actions .button { min-width: 6rem; }
 footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem; padding: 1.25rem 0; color: var(--muted); font-size: .875rem; align-items: center; }
 footer a { display: inline-flex; align-items: center; min-height: 44px; color: var(--green); font-weight: 700; }
 @media (min-width: 650px) {

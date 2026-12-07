@@ -1,4 +1,6 @@
 import { exampleText, formalLetter, formatDeadline, isOverdueDeadline, maskTaxIds, whatsappMessages } from "./analysis.js";
+import { createAnalytics } from "./analytics.js";
+import { setupCookieConsent } from "./cookie-consent.js";
 import { monetization } from "./monetization.config.js";
 import { canTranslate, matchesUnlockCode, receiptWhatsAppUrl, remainingTranslations, unlockedKey, usageKey } from "./monetization.js";
 import { isPdf, processPdf } from "./pdf.js";
@@ -8,6 +10,8 @@ import { translateText } from "./translate.js";
 import "./style.css";
 
 const byId = (id) => document.getElementById(id);
+const analytics = createAnalytics(window, import.meta.env.VITE_GA_MEASUREMENT_ID);
+setupCookieConsent(window, analytics);
 setupInstall(window, byId("install-action"), byId("install-app"), byId("install-instructions"));
 if (import.meta.env.PROD) registerAppShell(import.meta.env.BASE_URL);
 
@@ -70,7 +74,9 @@ function renderAccess() {
 }
 
 function openPaywall() {
-  if (!paywall.open) paywall.showModal();
+  if (paywall.open) return;
+  paywall.showModal();
+  if (!byId("pix-payment").hidden) analytics.track("pix_opened");
 }
 
 function setBusy(value) {
@@ -232,6 +238,7 @@ async function translateDocument({ isExample = false } = {}) {
   renderAccess();
   results.scrollIntoView({ block: "start" });
   byId("results-title").focus({ preventScroll: true });
+  analytics.track("translation_completed");
 }
 
 function showFileFeedback(message, { error = false, progress } = {}) {
@@ -322,6 +329,9 @@ async function copyText(field) {
 }
 
 for (const message of messages) {
+  message.link?.addEventListener("click", () => {
+    if (message.link.hasAttribute("href")) analytics.track("whatsapp_click");
+  });
   message.text.addEventListener("input", () => updateMessage(message));
   message.copy.addEventListener("click", async () => {
     message.text.value = maskTaxIds(message.text.value, { preserveBarePhone: true });
@@ -359,6 +369,7 @@ if (contactUrl) {
   contact.href = contactUrl;
   contact.hidden = false;
   byId("payment-contact-fallback").hidden = true;
+  contact.addEventListener("click", () => analytics.track("whatsapp_click"));
 }
 byId("payment-soon").hidden = Boolean(checkoutUrl || pixKey);
 byId("payment-instructions").hidden = !checkoutUrl && !pixKey;

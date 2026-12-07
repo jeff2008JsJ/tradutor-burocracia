@@ -20,10 +20,21 @@
     </div>
   </header>
   <main class="shell">
+    <section class="card cookie-banner" id="cookie-banner" aria-labelledby="cookie-title" hidden>
+      <div>
+        <h2 id="cookie-title" tabindex="-1">Cookies de medição</h2>
+        <p>Com sua permissão, usamos o Google Analytics para contar visitas e interações. Você pode recusar e continuar usando o Descomplica normalmente. Para mudar sua escolha, use “Preferências de cookies” no rodapé.</p>
+        <p id="cookie-status" hidden></p>
+      </div>
+      <div class="cookie-actions">
+        <button type="button" class="button secondary" id="cookie-reject">Recusar</button>
+        <button type="button" class="button secondary" id="cookie-accept">Aceitar</button>
+      </div>
+    </section>
     <section class="hero" aria-labelledby="title">
       <div>
         <p class="eyebrow"><span></span> TRADUTOR DE BUROCRACIA</p>
-        <h1 id="title">Seu documento,<br> <em>sem complicação.</em></h1>
+        <h1 id="title" tabindex="-1">Seu documento,<br> <em>sem complicação.</em></h1>
         <p class="intro">Abra uma foto ou PDF de uma conta, multa, contrato ou exame. Entenda o que diz, o que fazer hoje e qual prazo merece atenção.</p>
         <div class="install-action" id="install-action" hidden>
           <button type="button" class="button secondary" id="install-app">Instalar no celular</button>
@@ -179,7 +190,11 @@
     </dialog>
     <noscript><p>Ative o JavaScript para ler e traduzir seu documento no navegador.</p></noscript>
   </main>
-  <footer class="shell"><p>Esta ferramenta não substitui orientação jurídica ou médica.</p><a href="https://app.devin.ai/sessions/daa6fbd24c634054b23357ee590b7e27">Pedir mudanças ↗</a></footer>
+  <footer class="shell">
+    <p>Esta ferramenta não substitui orientação jurídica ou médica.</p>
+    <button type="button" class="button secondary" id="cookie-preferences" aria-controls="cookie-banner" aria-expanded="false" hidden>Preferências de cookies</button>
+    <a href="https://app.devin.ai/sessions/daa6fbd24c634054b23357ee590b7e27">Pedir mudanças ↗</a>
+  </footer>
   <script type="module" src="/main.js"></script>
 </body>
 </html>
