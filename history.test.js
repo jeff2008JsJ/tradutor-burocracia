@@ -294,12 +294,19 @@ test("promotes the next upcoming deadline when reopening a non-medical document 
   assert.equal(result.deadline.label, "25/12/2026");
   assert.equal(result.otherDeadlines[0].label, "10/01/2027");
 
-  const { entry } = addHistoryEntry({ result }, { storage, now: savedDate });
+  const [oldContest, oldReply] = whatsappMessages(result, "", "");
+  const { entry } = addHistoryEntry(
+    { result, messages: { letter: "Minha carta editada", contest: oldContest, reply: oldReply } },
+    { storage, now: savedDate },
+  );
   const hydrated = hydrateHistoryEntry(entry, reopenDate);
   assert.equal(hydrated.result.deadline.label, "10/01/2027");
   assert.equal(hydrated.result.deadline.days, 14);
   assert.equal(hydrated.result.otherDeadlines[0].label, "25/12/2026");
   assert.equal(hydrated.result.otherDeadlines[0].days, -2);
+  assert.match(hydrated.messages.contest, /10\/01\/2027/);
+  assert.match(hydrated.messages.reply, /10\/01\/2027/);
+  assert.equal(hydrated.messages.letter, "Minha carta editada");
 });
 
 test("formats saved timestamps in pt-BR and ignores invalid dates", () => {

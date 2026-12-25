@@ -1,4 +1,4 @@
-import { formatDeadline, maskTaxIds } from "./analysis.js";
+import { formalLetter, formatDeadline, maskTaxIds, whatsappMessages } from "./analysis.js";
 
 export const historyKey = "descomplica:history";
 export const maxHistoryItems = 20;
@@ -291,12 +291,23 @@ export function hydrateHistoryEntry(entry, now = new Date()) {
     earlierDeadlines: otherDeadlines,
     candidate: refreshDate(normalized.result.candidate, now),
   };
+  const messages = { ...normalized.messages };
+  if (normalized.result.deadline?.label !== refreshedResult.deadline?.label) {
+    const { name, details } = normalized.messages;
+    const oldLetter = formalLetter(normalized.result, name, details);
+    const [oldContest, oldReply] = whatsappMessages(normalized.result, name, details);
+    const newLetter = formalLetter(refreshedResult, name, details);
+    const [newContest, newReply] = whatsappMessages(refreshedResult, name, details);
+    if (!messages.letter || messages.letter === oldLetter) messages.letter = newLetter;
+    if (!messages.contest || messages.contest === oldContest) messages.contest = newContest;
+    if (!messages.reply || messages.reply === oldReply) messages.reply = newReply;
+  }
   return {
     id: normalized.id,
     source: normalized.source,
     localOnly: normalized.localOnly,
     result: refreshedResult,
-    messages: normalized.messages,
+    messages,
   };
 }
 
