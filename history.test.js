@@ -109,6 +109,17 @@ test("masks CPF and CNPJ across saved results, letters and personalization field
   assert.match(raw, /11999998888/);
 });
 
+test("preserves formatted boleto barcode without mistaking its 14-digit tail for a CNPJ", () => {
+  const storage = memoryStorage();
+  const barcode = "23793.38128 60000.000003 00000.000402 1 92340000015000";
+  const result = analyze(`Boleto de cobrança\nLinha digitável: ${barcode}\nVencimento: 30/12/2026\nValor: R$ 150,00`, new Date(2026, 11, 25));
+
+  const { entry } = addHistoryEntry({ result }, { storage, now: new Date(2026, 11, 25, 12, 0) });
+  const hydrated = hydrateHistoryEntry(entry, new Date(2026, 11, 25));
+  const savedBarcode = hydrated.result.fields.find(([label]) => label === "Linha digitável")?.[1];
+  assert.equal(savedBarcode, barcode);
+});
+
 test("updates edited letter and WhatsApp messages in place without changing list order", () => {
   const storage = memoryStorage();
   const base = analyze("Boleto\nVencimento: 30/12/2026\nValor: R$ 50,00", new Date(2026, 11, 25));

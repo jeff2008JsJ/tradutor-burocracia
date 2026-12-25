@@ -76,7 +76,10 @@ export function sanitizeResult(result) {
     fields: Array.isArray(result?.fields)
       ? result.fields
         .filter((pair) => Array.isArray(pair) && pair.length >= 2)
-        .map(([key, value]) => [String(key), mask(String(value))])
+        .map(([key, value]) => {
+          const label = String(key);
+          return [label, label === "Linha digitável" ? String(value) : mask(String(value))];
+        })
       : [],
     terms: Array.isArray(result?.terms)
       ? result.terms
