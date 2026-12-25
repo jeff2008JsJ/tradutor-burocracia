@@ -33,18 +33,31 @@ O modelo padrão tem [cota gratuita](https://ai.google.dev/gemini-api/docs/prici
 
 O app oferece duas traduções gratuitas por IP, compartilhadas por navegadores e abas privativas na mesma conexão. O exemplo não conta. O acesso pago libera traduções ilimitadas, um modelo de carta formal de contestação ou recurso e mensagens para WhatsApp.
 
+### Pix automático pelo Mercado Pago
+
+1. No [Mercado Pago Developers](https://www.mercadopago.com.br/developers/panel/app), crie ou abra o aplicativo de pagamento. Em **Credenciais de produção**, copie o **Access Token** (não use a Public Key).
+2. No painel da Netlify, abra o projeto do Descomplica e vá para **Project configuration → Environment variables → Add a variable**.
+3. Crie `MERCADO_PAGO_ACCESS_TOKEN` com o token e o escopo **Functions** no contexto de produção. Não inclua o token no código nem o exponha ao navegador.
+4. Em **Deploys**, clique em **Trigger deploy → Deploy site** para publicar a configuração.
+5. No paywall, clique em **Gerar Pix automático (R$ 9,90)**. Pague com o QR Code ou o Pix Copia e Cola e mantenha a oferta aberta para a verificação automática. Você também pode clicar em **Já paguei, verificar agora**. Assim que o Mercado Pago confirmar, o acesso é liberado neste navegador.
+
+Sem o token, o Pix automático informa que está indisponível. O Pix manual e o código de acesso continuam disponíveis como alternativa quando configurados.
+
+### Pix manual e códigos de acesso
+
 Edite `monetization.config.js`:
 
 - `freeTranslations`: quantidade de traduções gratuitas.
+- `priceAmount`: valor numérico cobrado no Pix automático, atualmente `9.9`.
 - `priceLabel`: preço e periodicidade exibidos na oferta. Mantenha o texto igual ao que for efetivamente cobrado.
 - `checkoutUrl`: link HTTPS para o checkout do provedor. Deixe vazio para ocultar.
 - `pixKey` e `pixName`: chave Pix que pode ser divulgada e nome do recebedor. Deixe a chave vazia para ocultar o Pix.
 - `contactWhatsApp`: número público para pedir o código após pagar, com código do país e DDD (por exemplo, no formato `55DDNNNNNNNNN`). Informe no checkout também como o comprador deve pedir o código.
 - `unlockCodeHashes`: hashes SHA-256 dos códigos que o app deve aceitar.
 
-Sem checkout ou chave Pix, o app mostra “Pagamento em breve”. Não inclua segredos do provedor de pagamento na configuração: ela será publicada junto com o app.
+Não inclua segredos do provedor de pagamento nessa configuração: ela é publicada junto com o app.
 
-Rode `npm run gerar-codigo` para gerar um código e seu hash. Adicione **somente o hash** a `unlockCodeHashes`, publique a nova versão e, após confirmar o pagamento manualmente no provedor ou no banco, envie o código em particular ao comprador. O app não confirma pagamentos nem renova, expira ou revoga acessos automaticamente.
+Rode `npm run gerar-codigo` para gerar um código e seu hash. Adicione **somente o hash** a `unlockCodeHashes`, publique a nova versão e, após confirmar o pagamento do Pix manual ou do checkout no provedor ou no banco, envie o código em particular ao comprador. O app não renova, expira nem revoga acessos automaticamente.
 
 A cota gratuita é armazenada no Netlify Blobs usando um hash do IP, sem gravar o endereço em texto puro. Mesmo no modo de análise local, a verificação da cota não envia o documento. Se a função de cota estiver indisponível, o app usa o limite local. O desbloqueio continua salvo no navegador: códigos podem ser reutilizados ou compartilhados, e o acesso não é transferido automaticamente para outro navegador. Para cobrar e controlar acesso com segurança, use autenticação e validação do lado do servidor, com um webhook do provedor de pagamento.
 

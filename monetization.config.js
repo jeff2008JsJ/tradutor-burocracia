@@ -1,5 +1,6 @@
 export const monetization = {
   freeTranslations: 2,
+  priceAmount: 9.9,
   priceLabel: "R$ 9,90 · pagamento único",
   checkoutUrl: "",
   pixKey: "ee902b6e-ed6c-4b3e-aeef-5154e8e2508d",

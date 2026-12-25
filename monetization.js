@@ -1,5 +1,24 @@
 export const usageKey = "descomplica:translations";
 export const unlockedKey = "descomplica:unlocked";
+export const pendingPixKey = "descomplica:pending-pix";
+
+export function readPendingPix(stored, now = Date.now()) {
+  if (!stored) return null;
+  try {
+    const payment = JSON.parse(stored);
+    if (
+      typeof payment?.id !== "string" || !/^\d{1,20}$/.test(payment.id) ||
+      typeof payment.token !== "string" || !/^[a-f0-9]{64}$/i.test(payment.token) ||
+      typeof payment.qrCode !== "string" || !payment.qrCode ||
+      typeof payment.qrCodeBase64 !== "string" ||
+      !Number.isSafeInteger(payment.pollUntil) || payment.pollUntil <= now ||
+      typeof payment.waitingMessage !== "string"
+    ) return null;
+    return payment;
+  } catch {
+    return null;
+  }
+}
 
 export function translationsUsed(used) {
   const count = Number(used);
@@ -39,6 +58,36 @@ export async function requestQuota(method, fetchQuota = fetch) {
   } finally {
     clearTimeout(timeout);
   }
+}
+
+const pixEndpoint = "/.netlify/functions/pix";
+
+async function requestAutoPix(path, method, fetchPix) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10_000);
+  try {
+    const response = await fetchPix(path, {
+      method,
+      cache: "no-store",
+      redirect: "error",
+      signal: controller.signal,
+    });
+    if (response.status === 404 || response.status === 503) return { unavailable: true };
+    if (!response.ok) return { error: true };
+    return await response.json();
+  } catch {
+    return { unavailable: true };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export function createAutoPix(fetchPix = fetch) {
+  return requestAutoPix(pixEndpoint, "POST", fetchPix);
+}
+
+export function checkAutoPix(paymentId, paymentToken, fetchPix = fetch) {
+  return requestAutoPix(`${pixEndpoint}?id=${encodeURIComponent(paymentId)}&token=${encodeURIComponent(paymentToken)}`, "GET", fetchPix);
 }
 
 export function receiptWhatsAppUrl(phone) {
