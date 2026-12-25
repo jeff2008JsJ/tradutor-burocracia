@@ -43,6 +43,8 @@ function refreshDate(date, now) {
   return { ...clean, days: Math.round(target - today) };
 }
 
+const messageFields = ["name", "details", "letter", "contest", "reply"];
+
 function sanitizeMessages(messages = {}) {
   return {
     name: mask(messages.name ?? ""),
@@ -51,6 +53,16 @@ function sanitizeMessages(messages = {}) {
     contest: mask(messages.contest ?? ""),
     reply: mask(messages.reply ?? ""),
   };
+}
+
+function mergeMessages(current = {}, patch = {}) {
+  const merged = sanitizeMessages(current);
+  for (const field of messageFields) {
+    if (Object.hasOwn(patch, field) && patch[field] !== undefined) {
+      merged[field] = mask(patch[field]);
+    }
+  }
+  return merged;
 }
 
 export function sanitizeResult(result) {
@@ -226,7 +238,7 @@ export function updateHistoryEntry(
   if (index === -1) return { entry: null, entries: existing, saved: false };
   const updated = {
     ...existing[index],
-    messages: sanitizeMessages(messages),
+    messages: mergeMessages(existing[index].messages, messages),
   };
   const next = existing.slice();
   next[index] = updated;

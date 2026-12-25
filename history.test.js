@@ -153,6 +153,16 @@ test("updates edited letter and WhatsApp messages in place without changing list
   assert.equal(updated.entries[1].messages.letter, "Carta editada manualmente");
   assert.equal(updated.entries[1].messages.name, "Ana");
 
+  const partial = updateHistoryEntry(
+    first.entry.id,
+    { messages: { contest: "Contestação atualizada em outra aba" } },
+    { storage },
+  );
+  assert.equal(partial.saved, true);
+  assert.equal(partial.entries[1].messages.contest, "Contestação atualizada em outra aba");
+  assert.equal(partial.entries[1].messages.letter, "Carta editada manualmente");
+  assert.equal(partial.entries[1].messages.name, "Ana");
+
   const missing = updateHistoryEntry("missing-id", { messages: { letter: "Nope" } }, { storage });
   assert.equal(missing.saved, false);
   assert.equal(missing.entry, null);

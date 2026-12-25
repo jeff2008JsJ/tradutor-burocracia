@@ -40,6 +40,7 @@ const takePhoto = byId("take-photo");
 const chooseFile = byId("choose-file");
 const inputHint = byId("input-hint");
 const messages = ["letter", "contest", "reply"].map((kind) => ({
+  kind,
   text: byId(`${kind}-text`),
   link: byId(`${kind}-link`),
   copy: byId(`${kind}-copy`),
@@ -189,9 +190,9 @@ function currentMessages() {
   };
 }
 
-function persistActiveHistory() {
+function persistActiveHistory(patch = currentMessages()) {
   if (!isUnlocked() || !activeHistoryId || !result) return;
-  const { saved } = updateHistoryEntry(activeHistoryId, { messages: currentMessages() });
+  const { saved } = updateHistoryEntry(activeHistoryId, { messages: patch });
   if (!saved) historyStatus.textContent = "Não foi possível atualizar o histórico neste navegador.";
 }
 
@@ -553,7 +554,7 @@ for (const message of messages) {
   });
   message.text.addEventListener("input", () => {
     updateMessage(message);
-    persistActiveHistory();
+    persistActiveHistory({ [message.kind]: message.text.value });
   });
   message.copy.addEventListener("click", async () => {
     message.text.value = maskTaxIds(message.text.value, { preserveBarePhone: true });
