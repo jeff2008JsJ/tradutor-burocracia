@@ -8,6 +8,7 @@ import {
   formatSavedAt,
   hydrateHistoryEntry,
   loadHistory,
+  shouldAutoSaveHistory,
   updateHistoryEntry,
 } from "./history.js";
 import { monetization } from "./monetization.config.js";
@@ -198,6 +199,12 @@ function persistActiveHistory(patch = currentMessages()) {
 
 function saveCurrentToHistory() {
   if (!isUnlocked() || !result) return;
+  if (!shouldAutoSaveHistory({ result, localOnly: currentLocalOnly })) {
+    activeHistoryId = null;
+    historyStatus.textContent = "Exames e traduções no modo só no navegador não são salvos no histórico por privacidade.";
+    renderHistory();
+    return;
+  }
   const { entry, saved } = addHistoryEntry({
     result,
     source: currentSource,

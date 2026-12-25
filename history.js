@@ -300,6 +300,12 @@ export function hydrateHistoryEntry(entry, now = new Date()) {
   };
 }
 
+export function shouldAutoSaveHistory({ result, localOnly = false } = {}) {
+  if (localOnly) return false;
+  if (result?.doc?.medicalSubject) return false;
+  return Boolean(result?.doc);
+}
+
 export function formatSavedAt(isoString) {
   const date = new Date(isoString);
   if (!Number.isFinite(date.getTime())) return "";

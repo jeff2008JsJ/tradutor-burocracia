@@ -9,6 +9,7 @@ import {
   historyKey,
   hydrateHistoryEntry,
   loadHistory,
+  shouldAutoSaveHistory,
   updateHistoryEntry,
 } from "./history.js";
 
@@ -305,4 +306,15 @@ test("formats saved timestamps in pt-BR and ignores invalid dates", () => {
   const formatted = formatSavedAt("2026-12-25T19:45:00.000Z");
   assert.match(formatted, /\d{2}\/\d{2}\/2026/);
   assert.equal(formatSavedAt("not-a-date"), "");
+});
+
+test("skips automatic history saving for medical documents and localOnly mode", () => {
+  const now = new Date(2026, 11, 25);
+  const boleto = analyze("Boleto de cobrança\nVencimento: 30/12/2026\nValor: R$ 90,00", now);
+  const exam = analyze("Resultado de exame laboratorial\nHemograma completo\nHemoglobina: 13,5 g/dL", now);
+
+  assert.equal(shouldAutoSaveHistory({ result: boleto, localOnly: false }), true);
+  assert.equal(shouldAutoSaveHistory({ result: boleto, localOnly: true }), false);
+  assert.equal(shouldAutoSaveHistory({ result: exam, localOnly: false }), false);
+  assert.equal(shouldAutoSaveHistory({ result: exam, localOnly: true }), false);
 });
