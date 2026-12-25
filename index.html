@@ -94,6 +94,26 @@
       <p class="privacy"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg> Fotos e PDFs são lidos no navegador, inclusive por OCR, e os arquivos não são enviados. Ao traduzir, só o texto é enviado à função do app, com CPFs e CNPJs identificados ocultos. Se a IA estiver configurada, a função envia esse texto ao Gemini (Google). Sem resposta da IA, a explicação usa regras no navegador. Remova outros dados sensíveis antes de traduzir.</p>
     </section>
 
+    <section class="card history-card" id="history-section" hidden aria-labelledby="history-title">
+      <div class="history-header">
+        <div>
+          <h2 id="history-title">Histórico neste aparelho</h2>
+          <p class="field-note">Traduções e cartas salvas só neste navegador. Nada vai para a nuvem.</p>
+        </div>
+        <div class="history-header-actions">
+          <button type="button" class="button secondary" id="clear-history" hidden>Limpar histórico</button>
+          <div class="history-confirm" id="clear-history-confirm" hidden>
+            <span>Apagar tudo?</span>
+            <button type="button" class="button secondary danger" id="confirm-clear-history">Confirmar</button>
+            <button type="button" class="button secondary" id="cancel-clear-history">Cancelar</button>
+          </div>
+        </div>
+      </div>
+      <p class="field-note" id="history-empty">Nenhum documento salvo ainda. Suas próximas traduções e cartas de contestação vão aparecer aqui.</p>
+      <ul class="history-list" id="history-list" hidden></ul>
+      <p class="status" id="history-status" role="status"></p>
+    </section>
+
     <section id="results" hidden aria-labelledby="results-title">
       <div class="section-heading results-heading">
         <span class="step-number" aria-hidden="true">02</span>
@@ -172,6 +192,7 @@
         <li>Traduções ilimitadas de documentos</li>
         <li>Carta formal completa de contestação ou recurso</li>
         <li>Pacote de mensagens editáveis para WhatsApp</li>
+        <li>Histórico local de documentos e cartas neste aparelho</li>
       </ul>
       <p class="field-note">O desbloqueio fica salvo neste navegador.</p>
       <p id="payment-soon" hidden>Pagamento em breve. Ainda não é possível comprar o acesso.</p>

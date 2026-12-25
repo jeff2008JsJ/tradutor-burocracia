@@ -1,6 +1,16 @@
 import { exampleText, formalLetter, formatDeadline, isOverdueDeadline, maskTaxIds, whatsappMessages } from "./analysis.js";
 import { createAnalytics } from "./analytics.js";
 import { setupCookieConsent } from "./cookie-consent.js";
+import {
+  addHistoryEntry,
+  clearHistory,
+  deleteHistoryEntry,
+  formatSavedAt,
+  hydrateHistoryEntry,
+  loadHistory,
+  shouldAutoSaveHistory,
+  updateHistoryEntry,
+} from "./history.js";
 import { monetization } from "./monetization.config.js";
 import { canTranslate, matchesUnlockCode, receiptWhatsAppUrl, remainingTranslations, requestQuota, translationsUsed, unlockedKey, usageKey } from "./monetization.js";
 import { isPdf, processPdf } from "./pdf.js";
@@ -31,6 +41,7 @@ const takePhoto = byId("take-photo");
 const chooseFile = byId("choose-file");
 const inputHint = byId("input-hint");
 const messages = ["letter", "contest", "reply"].map((kind) => ({
+  kind,
   text: byId(`${kind}-text`),
   link: byId(`${kind}-link`),
   copy: byId(`${kind}-copy`),
@@ -38,9 +49,20 @@ const messages = ["letter", "contest", "reply"].map((kind) => ({
   copyLabel: kind === "letter" ? "Copiar carta" : "Copiar",
 }));
 const paywall = byId("paywall");
+const historySection = byId("history-section");
+const historyList = byId("history-list");
+const historyEmpty = byId("history-empty");
+const historyStatus = byId("history-status");
+const clearHistoryBtn = byId("clear-history");
+const clearHistoryConfirm = byId("clear-history-confirm");
+const confirmClearHistory = byId("confirm-clear-history");
+const cancelClearHistory = byId("cancel-clear-history");
 const sessionStorageFallback = new Map();
 let busy = false;
 let result;
+let currentSource = "local";
+let currentLocalOnly = false;
+let activeHistoryId = null;
 
 function readAccess(key) {
   if (sessionStorageFallback.has(key)) return sessionStorageFallback.get(key);
@@ -80,6 +102,7 @@ function renderAccess() {
         : `Restam ${remaining} traduções gratuitas.`;
   byId("pack-preview").hidden = unlocked;
   byId("paid-pack").hidden = !unlocked;
+  renderHistory();
 }
 
 function openPaywall() {
@@ -101,10 +124,14 @@ function documentChanged() {
   if (result) {
     results.hidden = true;
     result = undefined;
+    currentSource = "local";
+    currentLocalOnly = false;
+    activeHistoryId = null;
     saveCalendar.hidden = true;
     shareWhatsApp.removeAttribute("href");
     name.value = "";
     details.value = "";
+    renderHistory();
   }
 }
 
@@ -154,6 +181,41 @@ function updateMessage(message) {
   status.textContent = "";
 }
 
+function currentMessages() {
+  return {
+    name: name.value,
+    details: details.value,
+    letter: messages[0].text.value,
+    contest: messages[1].text.value,
+    reply: messages[2].text.value,
+  };
+}
+
+function persistActiveHistory(patch = currentMessages()) {
+  if (!isUnlocked() || !activeHistoryId || !result) return;
+  const { saved } = updateHistoryEntry(activeHistoryId, { messages: patch });
+  if (!saved) historyStatus.textContent = "Não foi possível atualizar o histórico neste navegador.";
+}
+
+function saveCurrentToHistory() {
+  if (!isUnlocked() || !result) return;
+  if (!shouldAutoSaveHistory({ result, localOnly: currentLocalOnly })) {
+    activeHistoryId = null;
+    historyStatus.textContent = "Exames e traduções no modo só no navegador não são salvos no histórico por privacidade.";
+    renderHistory();
+    return;
+  }
+  const { entry, saved } = addHistoryEntry({
+    result,
+    source: currentSource,
+    localOnly: currentLocalOnly,
+    messages: currentMessages(),
+  });
+  activeHistoryId = entry?.id ?? null;
+  historyStatus.textContent = saved ? "" : "Não foi possível salvar no histórico deste navegador.";
+  renderHistory();
+}
+
 function generateMessages() {
   if (!result || !isUnlocked()) return;
   const texts = [formalLetter(result, name.value, details.value), ...whatsappMessages(result, name.value, details.value)];
@@ -161,47 +223,13 @@ function generateMessages() {
     messages[index].text.value = value;
     updateMessage(messages[index]);
   });
+  persistActiveHistory();
 }
 
-async function translateDocument({ isExample = false } = {}) {
-  if (busy) return;
-  if (!documentText.value.trim()) {
-    inputHint.textContent = "Primeiro tire uma foto, escolha uma foto ou PDF, ou cole o texto do documento no campo acima.";
-    documentText.focus();
-    return;
-  }
-  const unlocked = isUnlocked();
-  const creditsRemaining = freeRemaining();
-  if (!canTranslate({ remaining: creditsRemaining, unlocked, example: isExample })) {
-    openPaywall();
-    return;
-  }
-  const useLocalOnly = Boolean(localOnly?.checked);
-  const needsQuota = !unlocked && !isExample;
-  setBusy(true);
-  let source;
-  let quotaError = "";
-  let quota;
-  try {
-    if (needsQuota) {
-      quota = await requestQuota("POST");
-      if (quota?.unavailable) {
-        quotaError = "Não foi possível verificar as traduções gratuitas. Tente novamente.";
-        return;
-      }
-      if (quota?.allowed === false) {
-        syncUsage(monetization.freeTranslations);
-        openPaywall();
-        return;
-      }
-      if (quota?.allowed) syncUsage(quota.used);
-    }
-    inputHint.textContent = "Traduzindo o documento…";
-    ({ source, result } = await translateText(documentText.value, undefined, { localOnly: useLocalOnly }));
-  } finally {
-    setBusy(false);
-    inputHint.textContent = quotaError;
-  }
+function renderResult({ nextResult, source, useLocalOnly, savedMessages } = {}) {
+  result = nextResult;
+  currentSource = source;
+  currentLocalOnly = Boolean(useLocalOnly);
   const { doc, alerts, deadline, candidate, otherDeadlines, relativeDeadlines, relativeAnchors, ambiguousDeadlines, medicalInstructions, fields, terms } = result;
   const isMedical = Boolean(doc.medicalSubject);
   const firstRelative = isMedical ? relativeDeadlines[0] : undefined;
@@ -209,7 +237,7 @@ async function translateDocument({ isExample = false } = {}) {
   byId("doc-type").textContent = doc.name;
   byId("analysis-source").textContent = source === "gemini"
     ? "Explicado por IA (Gemini) · Dados e prazos identificados por regras locais"
-    : useLocalOnly
+    : currentLocalOnly
       ? "Regras locais (sem envio para IA)"
       : "Regras locais";
   const hasOverdueDeadline = isMedical && deadline && [deadline, ...otherDeadlines].some(isOverdueDeadline);
@@ -266,12 +294,162 @@ async function translateDocument({ isExample = false } = {}) {
     ? "Use se precisar pedir a correção de uma informação do documento."
     : "Use se você discorda do documento ou acha que há um erro.";
   details.placeholder = isMedical ? "Ex.: Gostaria de confirmar o horário" : "Ex.: Não reconheço este valor";
-  generateMessages();
+  if (savedMessages && isUnlocked()) {
+    name.value = savedMessages.name ?? "";
+    details.value = savedMessages.details ?? "";
+    const fallbackTexts = [formalLetter(result, name.value, details.value), ...whatsappMessages(result, name.value, details.value)];
+    const restoredTexts = [savedMessages.letter, savedMessages.contest, savedMessages.reply];
+    messages.forEach((message, index) => {
+      message.text.value = restoredTexts[index] || fallbackTexts[index];
+      updateMessage(message);
+    });
+  } else {
+    generateMessages();
+  }
   results.hidden = false;
-  if (needsQuota && !quota) saveAccess(usageKey, String(translationsUsed(readAccess(usageKey)) + 1));
-  renderAccess();
   results.scrollIntoView({ block: "start" });
   byId("results-title").focus({ preventScroll: true });
+}
+
+function renderHistory() {
+  if (!isUnlocked()) {
+    historySection.hidden = true;
+    clearHistoryConfirm.hidden = true;
+    return;
+  }
+  historySection.hidden = false;
+  const entries = loadHistory();
+  historyEmpty.hidden = entries.length > 0;
+  historyList.hidden = entries.length === 0;
+  if (!entries.length) {
+    clearHistoryBtn.hidden = true;
+    clearHistoryConfirm.hidden = true;
+  } else {
+    clearHistoryBtn.hidden = !clearHistoryConfirm.hidden;
+  }
+  historyList.replaceChildren(...entries.map((entry) => {
+    const item = document.createElement("li");
+    item.className = "history-item";
+    item.classList.toggle("active", entry.id === activeHistoryId);
+
+    const body = document.createElement("div");
+    body.className = "history-body";
+
+    const meta = document.createElement("div");
+    meta.className = "history-meta";
+    const type = element("span", entry.docType);
+    type.className = "type";
+    meta.append(type);
+
+    const savedLabel = formatSavedAt(entry.savedAt);
+    if (savedLabel) {
+      const time = element("time", savedLabel);
+      time.className = "history-date";
+      time.dateTime = entry.savedAt;
+      meta.append(time);
+    }
+
+    const extraParts = [
+      entry.issuer,
+      entry.deadlineLabel ? `Prazo: ${entry.deadlineLabel}` : "",
+      entry.messages?.letter ? "Carta salva" : "",
+    ].filter(Boolean);
+    if (extraParts.length) {
+      const extra = element("span", extraParts.join(" · "));
+      extra.className = "history-extra";
+      meta.append(extra);
+    }
+
+    const summary = element("p", entry.summary);
+    summary.className = "history-summary";
+    body.append(meta, summary);
+
+    const actions = document.createElement("div");
+    actions.className = "history-actions";
+
+    const reopenBtn = element("button", "Reabrir");
+    reopenBtn.type = "button";
+    reopenBtn.className = "button secondary";
+    reopenBtn.setAttribute("aria-label", `Reabrir ${entry.docType}`);
+    reopenBtn.addEventListener("click", () => {
+      if (busy) return;
+      const hydrated = hydrateHistoryEntry(entry);
+      activeHistoryId = hydrated.id;
+      clearHistoryConfirm.hidden = true;
+      renderResult({
+        nextResult: hydrated.result,
+        source: hydrated.source,
+        useLocalOnly: hydrated.localOnly,
+        savedMessages: hydrated.messages,
+      });
+      historyStatus.textContent = "Documento reaberto do histórico.";
+      renderHistory();
+    });
+
+    const deleteBtn = element("button", "Apagar");
+    deleteBtn.type = "button";
+    deleteBtn.className = "button secondary danger";
+    deleteBtn.setAttribute("aria-label", `Apagar ${entry.docType} do histórico`);
+    deleteBtn.addEventListener("click", () => {
+      if (busy) return;
+      deleteHistoryEntry(entry.id);
+      if (activeHistoryId === entry.id) activeHistoryId = null;
+      clearHistoryConfirm.hidden = true;
+      historyStatus.textContent = "Item removido do histórico.";
+      renderHistory();
+    });
+
+    actions.append(reopenBtn, deleteBtn);
+    item.append(body, actions);
+    return item;
+  }));
+}
+
+async function translateDocument({ isExample = false } = {}) {
+  if (busy) return;
+  if (!documentText.value.trim()) {
+    inputHint.textContent = "Primeiro tire uma foto, escolha uma foto ou PDF, ou cole o texto do documento no campo acima.";
+    documentText.focus();
+    return;
+  }
+  const unlocked = isUnlocked();
+  const creditsRemaining = freeRemaining();
+  if (!canTranslate({ remaining: creditsRemaining, unlocked, example: isExample })) {
+    openPaywall();
+    return;
+  }
+  const useLocalOnly = Boolean(localOnly?.checked);
+  const needsQuota = !unlocked && !isExample;
+  setBusy(true);
+  let source;
+  let nextResult;
+  let quotaError = "";
+  let quota;
+  try {
+    if (needsQuota) {
+      quota = await requestQuota("POST");
+      if (quota?.unavailable) {
+        quotaError = "Não foi possível verificar as traduções gratuitas. Tente novamente.";
+        return;
+      }
+      if (quota?.allowed === false) {
+        syncUsage(monetization.freeTranslations);
+        openPaywall();
+        return;
+      }
+      if (quota?.allowed) syncUsage(quota.used);
+    }
+    inputHint.textContent = "Traduzindo o documento…";
+    ({ source, result: nextResult } = await translateText(documentText.value, undefined, { localOnly: useLocalOnly }));
+  } finally {
+    setBusy(false);
+    inputHint.textContent = quotaError;
+  }
+  activeHistoryId = null;
+  renderResult({ nextResult, source, useLocalOnly });
+  if (needsQuota && !quota) saveAccess(usageKey, String(translationsUsed(readAccess(usageKey)) + 1));
+  if (unlocked) saveCurrentToHistory();
+  renderAccess();
   analytics.track("translation_completed");
 }
 
@@ -381,7 +559,10 @@ for (const message of messages) {
   message.link?.addEventListener("click", () => {
     if (message.link.hasAttribute("href")) analytics.track("whatsapp_click");
   });
-  message.text.addEventListener("input", () => updateMessage(message));
+  message.text.addEventListener("input", () => {
+    updateMessage(message);
+    persistActiveHistory({ [message.kind]: message.text.value });
+  });
   message.copy.addEventListener("click", async () => {
     message.text.value = maskTaxIds(message.text.value, { preserveBarePhone: true });
     const copied = await copyText(message.text);
@@ -429,6 +610,26 @@ byId("pix-copy").addEventListener("click", async () => {
     ? "Chave Pix copiada!"
     : "Chave selecionada. Use a opção de copiar do seu aparelho.";
 });
+clearHistoryBtn.addEventListener("click", () => {
+  if (busy) return;
+  clearHistoryBtn.hidden = true;
+  clearHistoryConfirm.hidden = false;
+  confirmClearHistory.focus();
+});
+cancelClearHistory.addEventListener("click", () => {
+  clearHistoryConfirm.hidden = true;
+  clearHistoryBtn.hidden = false;
+  clearHistoryBtn.focus();
+});
+confirmClearHistory.addEventListener("click", () => {
+  if (busy) return;
+  clearHistory();
+  activeHistoryId = null;
+  clearHistoryConfirm.hidden = true;
+  historyStatus.textContent = "Histórico apagado deste aparelho.";
+  renderHistory();
+});
+
 byId("unlock-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const input = byId("unlock-code");
@@ -446,6 +647,7 @@ byId("unlock-form").addEventListener("submit", async (event) => {
     paywall.close();
     renderAccess();
     generateMessages();
+    if (result && !activeHistoryId) saveCurrentToHistory();
     if (result && document.activeElement === document.body) byId("letter-text").focus();
   } catch {
     status.textContent = "Não foi possível validar o código. Tente novamente em uma conexão segura.";
