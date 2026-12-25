@@ -6,6 +6,7 @@ import { canTranslate, matchesUnlockCode, receiptWhatsAppUrl, remainingTranslati
 import { isPdf, processPdf } from "./pdf.js";
 import { processPhoto } from "./photo.js";
 import { registerAppShell, setupInstall } from "./pwa-install.js";
+import { buildCalendarIcs, buildWhatsAppShareUrl } from "./result-actions.js";
 import { translateText } from "./translate.js";
 import "./style.css";
 
@@ -20,6 +21,8 @@ const translate = byId("translate");
 const example = byId("example");
 const localOnly = byId("local-only");
 const results = byId("results");
+const saveCalendar = byId("save-calendar");
+const shareWhatsApp = byId("share-whatsapp");
 const photoStatus = byId("photo-status");
 const ocrProgress = byId("ocr-progress");
 const name = byId("name");
@@ -98,6 +101,8 @@ function documentChanged() {
   if (result) {
     results.hidden = true;
     result = undefined;
+    saveCalendar.hidden = true;
+    shareWhatsApp.removeAttribute("href");
     name.value = "";
     details.value = "";
   }
@@ -209,6 +214,8 @@ async function translateDocument({ isExample = false } = {}) {
       : "Regras locais";
   const hasOverdueDeadline = isMedical && deadline && [deadline, ...otherDeadlines].some(isOverdueDeadline);
   byId("summary").textContent = hasOverdueDeadline ? `${doc.summary} Atenção: há um prazo vencido no documento.` : doc.summary;
+  shareWhatsApp.href = buildWhatsAppShareUrl(result);
+  saveCalendar.hidden = !buildCalendarIcs(result);
   byId("alerts-card").hidden = !alerts.length;
   renderList("alerts", alerts);
   renderList("steps", medicalInstructions.length
@@ -335,6 +342,21 @@ byId("camera").addEventListener("change", fileChanged);
 byId("file").addEventListener("change", fileChanged);
 name.addEventListener("input", generateMessages);
 details.addEventListener("input", generateMessages);
+shareWhatsApp.addEventListener("click", () => {
+  if (shareWhatsApp.hasAttribute("href")) analytics.track("whatsapp_click");
+});
+saveCalendar.addEventListener("click", () => {
+  const ics = buildCalendarIcs(result);
+  if (!ics) return;
+  const url = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "descomplica-prazo.ics";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
 
 async function copyText(field) {
   const value = field.value;
