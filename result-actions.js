@@ -1,4 +1,4 @@
-import { formatDeadline, maskTaxIds } from "./analysis.js";
+import { formatDeadline, isOverdueDeadline, maskTaxIds } from "./analysis.js";
 
 const appUrl = "https://descomplica-app.netlify.app";
 const appFooter = `Explicado pelo Descomplica: ${appUrl}`;
@@ -77,9 +77,12 @@ export function buildWhatsAppSummary(result) {
   const dateLine = parseDeadline(deadline) && (deadline.purpose
     ? formatDeadline(deadline)
     : `${deadlineType(deadline)}: ${formatDeadline(deadline)}`);
+  const summary = result?.doc?.summary?.trim() ?? "";
+  const hasOverdueDeadline = result?.doc?.medicalSubject && deadline
+    && [deadline, ...(result.otherDeadlines ?? [])].some(isOverdueDeadline);
   return maskTaxIds([
     documentName(result),
-    result?.doc?.summary?.trim(),
+    hasOverdueDeadline ? `${summary} Atenção: há um prazo vencido no documento.`.trim() : summary,
     dateLine,
     appFooter,
   ].filter(Boolean).join("\n\n"));

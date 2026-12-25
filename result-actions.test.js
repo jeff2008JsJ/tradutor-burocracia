@@ -77,6 +77,19 @@ test("omits absent and malformed deadlines from the share", () => {
   assert.equal(buildWhatsAppSummary(undefined), `Documento\n\nExplicado pelo Descomplica: ${appUrl}`);
 });
 
+test("includes the overdue deadline warning only for medical documents with a missed deadline", () => {
+  const doc = { name: "Pedido de retorno", summary: "Confira as orientações.", medicalSubject: true };
+  const overdue = { label: "10/05/2026", days: -2, purpose: "Agendar até" };
+  const appointment = { label: "11/05/2026", days: -1, purpose: "Retorno em" };
+  const warning = "Atenção: há um prazo vencido no documento.";
+  for (const result of [{ doc, deadline: overdue }, { doc, deadline: appointment, otherDeadlines: [overdue] }]) {
+    assert.equal(buildWhatsAppSummary(result).split("\n\n")[1], `${doc.summary} ${warning}`);
+  }
+  for (const result of [{ doc, deadline: appointment }, { doc, otherDeadlines: [overdue] }, { doc: { ...doc, medicalSubject: false }, deadline: overdue }]) {
+    assert.ok(!buildWhatsAppSummary(result).includes(warning));
+  }
+});
+
 test("redacts formatted, labeled and unlabeled tax IDs from both exports", () => {
   const result = {
     doc: { name: "Aviso 123.456.789-09", summary: "CPF: 12345678900; 98765432100; 12.345.678/0001-90; 98765432000199." },
