@@ -1,5 +1,24 @@
 export const usageKey = "descomplica:translations";
 export const unlockedKey = "descomplica:unlocked";
+export const pendingPixKey = "descomplica:pending-pix";
+
+export function readPendingPix(stored, now = Date.now()) {
+  if (!stored) return null;
+  try {
+    const payment = JSON.parse(stored);
+    if (
+      typeof payment?.id !== "string" || !/^\d{1,20}$/.test(payment.id) ||
+      typeof payment.token !== "string" || !/^[a-f0-9]{64}$/i.test(payment.token) ||
+      typeof payment.qrCode !== "string" || !payment.qrCode ||
+      typeof payment.qrCodeBase64 !== "string" ||
+      !Number.isSafeInteger(payment.pollUntil) || payment.pollUntil <= now ||
+      typeof payment.waitingMessage !== "string"
+    ) return null;
+    return payment;
+  } catch {
+    return null;
+  }
+}
 
 export function translationsUsed(used) {
   const count = Number(used);

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { canTranslate, checkAutoPix, createAutoPix, matchesUnlockCode, receiptWhatsAppUrl, remainingTranslations, requestQuota } from "./monetization.js";
+import { canTranslate, checkAutoPix, createAutoPix, matchesUnlockCode, readPendingPix, receiptWhatsAppUrl, remainingTranslations, requestQuota } from "./monetization.js";
 
 test("allows two free translations and exempts the example and unlocked users", () => {
   for (const [used, remaining] of [[null, 2], ["1", 1], ["2", 0], ["3", 0], ["corrompido", 2], ["-1", 2]]) {
@@ -90,5 +90,27 @@ test("distinguishes an unavailable Pix endpoint from other response errors", asy
     }
     assert.deepEqual(await request(async () => { throw new Error("offline"); }), { unavailable: true });
     assert.deepEqual(await request(async () => new Response("<html>")), { unavailable: true });
+  }
+});
+
+test("restores valid Pix checkout data only until its polling deadline", () => {
+  const payment = {
+    id: "123",
+    token: "a".repeat(64),
+    qrCode: "pix-code",
+    qrCodeBase64: "",
+    pollUntil: 1_000,
+    waitingMessage: "Aguardando pagamento",
+  };
+  const stored = JSON.stringify(payment);
+  assert.deepEqual(readPendingPix(stored, 999), payment);
+  assert.equal(readPendingPix(stored, 1_000), null);
+  for (const invalid of [
+    null, "", "not JSON", "null", "{}",
+    JSON.stringify({ ...payment, id: "../123" }),
+    JSON.stringify({ ...payment, token: "" }),
+    JSON.stringify({ ...payment, qrCode: "" }),
+  ]) {
+    assert.equal(readPendingPix(invalid, 999), null);
   }
 });

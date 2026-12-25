@@ -12,7 +12,7 @@ import {
   updateHistoryEntry,
 } from "./history.js";
 import { monetization } from "./monetization.config.js";
-import { canTranslate, checkAutoPix, createAutoPix, matchesUnlockCode, receiptWhatsAppUrl, remainingTranslations, requestQuota, translationsUsed, unlockedKey, usageKey } from "./monetization.js";
+import { canTranslate, checkAutoPix, createAutoPix, matchesUnlockCode, pendingPixKey, readPendingPix, receiptWhatsAppUrl, remainingTranslations, requestQuota, translationsUsed, unlockedKey, usageKey } from "./monetization.js";
 import { isPdf, processPdf } from "./pdf.js";
 import { processPhoto } from "./photo.js";
 import { registerAppShell, setupInstall } from "./pwa-install.js";
@@ -107,8 +107,8 @@ function renderAccess() {
 
 function unlockAccess({ automatic = false } = {}) {
   saveAccess(unlockedKey, "true");
-  stopPixPolling();
-  paywall.close();
+  clearPendingPix();
+  if (paywall.open) paywall.close();
   renderAccess();
   if (automatic) byId("translation-quota").textContent = "Pagamento confirmado! Acesso ilimitado ativo neste navegador.";
   generateMessages();
@@ -607,11 +607,42 @@ const pixFallback = "Use o Pix manual abaixo e envie o comprovante para receber 
 const terminalPixStatuses = new Set(["rejected", "cancelled", "expired"]);
 let pendingPix;
 let pixInterval;
-let pixStopTimer;
+let pixExpiryTimer;
 
 function stopPixPolling() {
   clearInterval(pixInterval);
-  clearTimeout(pixStopTimer);
+}
+
+function clearStoredPix() {
+  try {
+    localStorage.removeItem(pendingPixKey);
+    sessionStorageFallback.delete(pendingPixKey);
+  } catch {
+    sessionStorageFallback.set(pendingPixKey, null);
+  }
+}
+
+function clearPendingPix() {
+  stopPixPolling();
+  clearTimeout(pixExpiryTimer);
+  clearStoredPix();
+  pendingPix = undefined;
+}
+
+function showPendingPix(payment) {
+  pendingPix = payment;
+  autoPixGenerate.disabled = true;
+  autoPixQr.hidden = !payment.qrCodeBase64;
+  if (payment.qrCodeBase64) autoPixQr.src = `data:image/png;base64,${payment.qrCodeBase64}`;
+  else autoPixQr.removeAttribute("src");
+  autoPixCode.value = payment.qrCode;
+  autoPixDetails.hidden = false;
+  autoPixStatus.textContent = payment.waitingMessage;
+  pixExpiryTimer = setTimeout(() => {
+    stopPixPolling();
+    clearStoredPix();
+    autoPixStatus.textContent = "A verificação automática terminou. Se já pagou, clique em “Já paguei, verificar agora”.";
+  }, Math.max(0, payment.pollUntil - Date.now()));
 }
 
 function startPixPolling() {
@@ -621,26 +652,20 @@ function startPixPolling() {
   pixInterval = setInterval(() => {
     if (Date.now() < pendingPix?.pollUntil) void verifyPix();
   }, 4_000);
-  pixStopTimer = setTimeout(() => {
-    stopPixPolling();
-    autoPixStatus.textContent = "A verificação automática terminou. Se já pagou, clique em “Já paguei, verificar agora”.";
-  }, remaining);
 }
 
-async function verifyPix() {
+async function verifyPix({ background = false } = {}) {
   const payment = pendingPix;
-  if (!payment || !paywall.open || autoPixCheck.disabled) return;
+  if (!payment || (!background && !paywall.open) || autoPixCheck.disabled) return;
   autoPixCheck.disabled = true;
   try {
     const status = await checkAutoPix(payment.id, payment.token);
-    if (!paywall.open || pendingPix !== payment || isUnlocked()) return;
+    if ((!background && !paywall.open) || pendingPix !== payment || isUnlocked()) return;
     if (status?.id === payment.id && status.approved === true) {
-      pendingPix = undefined;
       autoPixStatus.textContent = "Pagamento confirmado!";
       unlockAccess({ automatic: true });
     } else if (status?.id === payment.id && terminalPixStatuses.has(status.status)) {
-      stopPixPolling();
-      pendingPix = undefined;
+      clearPendingPix();
       autoPixDetails.hidden = true;
       autoPixGenerate.disabled = false;
       autoPixStatus.textContent = "Este Pix não foi concluído. Gere um novo Pix ou use o Pix manual abaixo.";
@@ -691,23 +716,21 @@ autoPixGenerate.addEventListener("click", async () => {
       : "Não foi possível gerar o Pix automático. Tente novamente ou use o Pix manual abaixo.";
     return;
   }
-  autoPixQr.hidden = !payment.qrCodeBase64;
-  if (payment.qrCodeBase64) autoPixQr.src = `data:image/png;base64,${payment.qrCodeBase64}`;
-  else autoPixQr.removeAttribute("src");
-  autoPixCode.value = payment.qrCode;
-  autoPixDetails.hidden = false;
-  pendingPix = {
+  const newPix = {
     id: payment.id,
     token: payment.token,
+    qrCode: payment.qrCode,
+    qrCodeBase64: payment.qrCodeBase64 || "",
     pollUntil: Date.now() + 15 * 60_000,
     waitingMessage: payment.qrCodeBase64
       ? "Escaneie o QR Code ou copie o código Pix. Mantenha esta janela aberta até a confirmação."
       : "Copie o código Pix para pagar. Mantenha esta janela aberta até a confirmação.",
   };
-  autoPixStatus.textContent = pendingPix.waitingMessage;
+  saveAccess(pendingPixKey, JSON.stringify(newPix));
+  showPendingPix(newPix);
   if (paywall.open) startPixPolling();
 });
-autoPixCheck.addEventListener("click", verifyPix);
+autoPixCheck.addEventListener("click", () => void verifyPix());
 byId("auto-pix-copy").addEventListener("click", async () => {
   const payment = pendingPix;
   const copied = await copyText(autoPixCode);
@@ -766,7 +789,17 @@ byId("unlock-form").addEventListener("submit", async (event) => {
 });
 renderAccess();
 if (!isUnlocked()) {
+  const storedPix = readAccess(pendingPixKey);
+  const restoredPix = readPendingPix(storedPix);
+  if (restoredPix) {
+    showPendingPix(restoredPix);
+    void verifyPix({ background: true });
+  } else if (storedPix !== null) {
+    clearStoredPix();
+  }
   requestQuota("GET").then((quota) => {
     if (quota && !isUnlocked()) syncUsage(quota.used);
   });
+} else if (readAccess(pendingPixKey) !== null) {
+  clearStoredPix();
 }
