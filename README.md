@@ -27,11 +27,11 @@ Sem a função (por exemplo, ao rodar `npm run dev`), sem chave, ao atingir um l
 2. No Netlify, abra **Site configuration → Environment variables** e adicione `GEMINI_API_KEY` com acesso às **Functions**. Não coloque a chave no código nem em variáveis com prefixo `VITE_`.
 3. Publique o site novamente. O modelo padrão é `gemini-3.5-flash-lite`; para substituí-lo, defina `GEMINI_MODEL` na função.
 
-O modelo padrão tem [cota gratuita](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite), sujeita aos limites e à disponibilidade do Google. Se o faturamento do projeto estiver habilitado, podem existir cobranças da API; a cota de traduções do navegador não limita o uso da função.
+O modelo padrão tem [cota gratuita](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite), sujeita aos limites e à disponibilidade do Google. Se o faturamento do projeto estiver habilitado, podem existir cobranças da API; a cota de traduções do app não limita chamadas diretas à função Gemini.
 
 ## Configurar a monetização
 
-O app oferece duas traduções por navegador (o exemplo não conta). O acesso pago libera traduções ilimitadas, um modelo de carta formal de contestação ou recurso e mensagens para WhatsApp.
+O app oferece duas traduções gratuitas por IP, compartilhadas por navegadores e abas privativas na mesma conexão. O exemplo não conta. O acesso pago libera traduções ilimitadas, um modelo de carta formal de contestação ou recurso e mensagens para WhatsApp.
 
 Edite `monetization.config.js`:
 
@@ -46,7 +46,7 @@ Sem checkout ou chave Pix, o app mostra “Pagamento em breve”. Não inclua se
 
 Rode `npm run gerar-codigo` para gerar um código e seu hash. Adicione **somente o hash** a `unlockCodeHashes`, publique a nova versão e, após confirmar o pagamento manualmente no provedor ou no banco, envie o código em particular ao comprador. O app não confirma pagamentos nem renova, expira ou revoga acessos automaticamente.
 
-O limite e o desbloqueio usam o armazenamento local do navegador e podem ser contornados. Códigos podem ser reutilizados ou compartilhados; um acesso não é transferido automaticamente para outro navegador. Para cobrar e controlar acesso com segurança, use autenticação e validação do lado do servidor, com um webhook do provedor de pagamento.
+A cota gratuita é armazenada no Netlify Blobs usando um hash do IP, sem gravar o endereço em texto puro. Mesmo no modo de análise local, a verificação da cota não envia o documento. Se a função de cota estiver indisponível, o app usa o limite local. O desbloqueio continua salvo no navegador: códigos podem ser reutilizados ou compartilhados, e o acesso não é transferido automaticamente para outro navegador. Para cobrar e controlar acesso com segurança, use autenticação e validação do lado do servidor, com um webhook do provedor de pagamento.
 
 ## Publicar no Netlify
 

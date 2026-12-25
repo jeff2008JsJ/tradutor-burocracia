@@ -45,7 +45,7 @@ export function isAllowedOrigin(origin, requestUrl) {
   return allowedOriginPatterns.some((pattern) => pattern.test(origin));
 }
 
-function clientIp(request, context) {
+export function clientIp(request, context) {
   const fromContext = context?.ip?.trim();
   if (fromContext) return fromContext;
   const fromNetlify = request.headers.get("x-nf-client-connection-ip")?.trim();
