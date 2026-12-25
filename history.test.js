@@ -216,6 +216,29 @@ test("enforces maxItems cap and trims oldest items on storage quota error", () =
   assert.equal(second.entries[0].messages.letter, "B".repeat(400));
 });
 
+test("keeps the oldest entry when editing it exceeds storage quota instead of dropping it", () => {
+  const base = analyze("Boleto\nVencimento: 30/12/2026\nValor: R$ 50,00", new Date(2026, 11, 25));
+  const probe = memoryStorage();
+  addHistoryEntry({ result: base, messages: { letter: "A".repeat(100) } }, { storage: probe, now: new Date(2026, 11, 25, 10, 0) });
+  addHistoryEntry({ result: base, messages: { letter: "B".repeat(100) } }, { storage: probe, now: new Date(2026, 11, 25, 10, 1) });
+  const twoEntriesBytes = Buffer.byteLength(probe.raw(historyKey), "utf8");
+
+  const tightStorage = memoryStorage({ maxBytes: twoEntriesBytes + 20 });
+  const oldest = addHistoryEntry({ result: base, messages: { letter: "A".repeat(100) } }, { storage: tightStorage, now: new Date(2026, 11, 25, 10, 0) });
+  addHistoryEntry({ result: base, messages: { letter: "B".repeat(100) } }, { storage: tightStorage, now: new Date(2026, 11, 25, 10, 1) });
+
+  const edited = updateHistoryEntry(oldest.entry.id, { messages: { letter: "C".repeat(400) } }, { storage: tightStorage });
+  assert.equal(edited.saved, true);
+  assert.equal(edited.entry.id, oldest.entry.id);
+  assert.equal(edited.entries.some((item) => item.id === oldest.entry.id), true);
+  assert.equal(loadHistory(tightStorage)[0].messages.letter, "C".repeat(400));
+
+  const impossible = updateHistoryEntry(oldest.entry.id, { messages: { letter: "D".repeat(twoEntriesBytes * 2) } }, { storage: tightStorage });
+  assert.equal(impossible.saved, false);
+  assert.equal(impossible.entry, null);
+  assert.equal(loadHistory(tightStorage)[0].messages.letter, "C".repeat(400));
+});
+
 test("handles corrupted or unavailable storage without throwing", () => {
   const broken = memoryStorage();
   broken.setItem(historyKey, "{not valid json");

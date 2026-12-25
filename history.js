@@ -158,7 +158,7 @@ export function loadHistory(storage = defaultStorage()) {
   }
 }
 
-export function saveHistory(entries, storage = defaultStorage()) {
+export function saveHistory(entries, storage = defaultStorage(), { protectedId } = {}) {
   if (!storage) return { saved: false, entries };
   if (entries.length === 0) {
     try {
@@ -174,7 +174,12 @@ export function saveHistory(entries, storage = defaultStorage()) {
       storage.setItem(historyKey, JSON.stringify(next));
       return { saved: true, entries: next };
     } catch {
-      next = next.slice(0, -1);
+      let dropIndex = next.length - 1;
+      if (protectedId) {
+        while (dropIndex >= 0 && next[dropIndex].id === protectedId) dropIndex -= 1;
+        if (dropIndex < 0) return { saved: false, entries: loadHistory(storage) };
+      }
+      next = [...next.slice(0, dropIndex), ...next.slice(dropIndex + 1)];
     }
   }
   return { saved: false, entries: loadHistory(storage) };
@@ -225,8 +230,9 @@ export function updateHistoryEntry(
   };
   const next = existing.slice();
   next[index] = updated;
-  const { saved, entries } = saveHistory(next, storage);
-  return { entry: saved ? updated : null, entries, saved };
+  const { saved, entries } = saveHistory(next, storage, { protectedId: id });
+  const persisted = saved && entries.some((item) => item.id === id);
+  return { entry: persisted ? updated : null, entries, saved: persisted };
 }
 
 export function deleteHistoryEntry(id, { storage = defaultStorage() } = {}) {
