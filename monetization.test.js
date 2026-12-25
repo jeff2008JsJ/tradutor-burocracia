@@ -61,11 +61,11 @@ test("supports the local counter when the quota endpoint is unavailable", async 
 
 test("creates a Pix and checks payment status without sending document data", async () => {
   const path = "/.netlify/functions/pix";
-  const payment = { id: "123", status: "pending", qrCode: "pix-code", qrCodeBase64: "", expiresAt: null };
+  const payment = { id: "123", token: "signed-token", status: "pending", qrCode: "pix-code", qrCodeBase64: "", expiresAt: null };
   const status = { id: "123", status: "approved", approved: true };
   for (const [request, expectedPath, method, payload] of [
     [createAutoPix, path, "POST", payment],
-    [(fetchPix) => checkAutoPix("123&extra=1", fetchPix), `${path}?id=123%26extra%3D1`, "GET", status],
+    [(fetchPix) => checkAutoPix("123&extra=1", "token&extra=1", fetchPix), `${path}?id=123%26extra%3D1&token=token%26extra%3D1`, "GET", status],
   ]) {
     const actual = await request(async (url, options) => {
       assert.equal(url, expectedPath);
@@ -81,7 +81,7 @@ test("creates a Pix and checks payment status without sending document data", as
 });
 
 test("distinguishes an unavailable Pix endpoint from other response errors", async () => {
-  for (const request of [createAutoPix, (fetchPix) => checkAutoPix("123", fetchPix)]) {
+  for (const request of [createAutoPix, (fetchPix) => checkAutoPix("123", "signed-token", fetchPix)]) {
     for (const status of [404, 503]) {
       assert.deepEqual(await request(async () => new Response(null, { status })), { unavailable: true });
     }

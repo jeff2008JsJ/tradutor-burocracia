@@ -632,7 +632,7 @@ async function verifyPix() {
   if (!payment || !paywall.open || autoPixCheck.disabled) return;
   autoPixCheck.disabled = true;
   try {
-    const status = await checkAutoPix(payment.id);
+    const status = await checkAutoPix(payment.id, payment.token);
     if (!paywall.open || pendingPix !== payment || isUnlocked()) return;
     if (status?.id === payment.id && status.approved === true) {
       pendingPix = undefined;
@@ -684,7 +684,7 @@ autoPixGenerate.addEventListener("click", async () => {
   autoPixStatus.textContent = "Gerando Pix...";
   const payment = await createAutoPix();
   if (isUnlocked()) return;
-  if (!payment?.id || !payment.qrCode) {
+  if (!payment?.id || !payment.token || !payment.qrCode) {
     autoPixGenerate.disabled = false;
     autoPixStatus.textContent = payment?.unavailable
       ? `O Pix automático está indisponível no momento. ${pixFallback}`
@@ -698,6 +698,7 @@ autoPixGenerate.addEventListener("click", async () => {
   autoPixDetails.hidden = false;
   pendingPix = {
     id: payment.id,
+    token: payment.token,
     pollUntil: Date.now() + 15 * 60_000,
     waitingMessage: payment.qrCodeBase64
       ? "Escaneie o QR Code ou copie o código Pix. Mantenha esta janela aberta até a confirmação."

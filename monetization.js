@@ -67,8 +67,8 @@ export function createAutoPix(fetchPix = fetch) {
   return requestAutoPix(pixEndpoint, "POST", fetchPix);
 }
 
-export function checkAutoPix(paymentId, fetchPix = fetch) {
-  return requestAutoPix(`${pixEndpoint}?id=${encodeURIComponent(paymentId)}`, "GET", fetchPix);
+export function checkAutoPix(paymentId, paymentToken, fetchPix = fetch) {
+  return requestAutoPix(`${pixEndpoint}?id=${encodeURIComponent(paymentId)}&token=${encodeURIComponent(paymentToken)}`, "GET", fetchPix);
 }
 
 export function receiptWhatsAppUrl(phone) {

@@ -1,11 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { createPixHandler } from "./netlify/functions/pix.mjs";
 
 const origin = "https://descomplica-app.netlify.app";
 const url = `${origin}/.netlify/functions/pix`;
 const paymentsUrl = "https://api.mercadopago.com/v1/payments";
 const request = (method = "GET", search = "", headers = { origin }) => new Request(url + search, { method, headers });
+const signedToken = (id) => createHmac("sha256", "token").update(`pix:${id}`).digest("hex");
+const statusQuery = (id) => `?id=${id}&token=${signedToken(id)}`;
 
 test("rejects unsupported methods and disallowed origins without contacting Mercado Pago", async () => {
   const handler = createPixHandler({ getToken: () => assert.fail("should not read token") });
@@ -65,7 +68,7 @@ test("creates a R$ 9,90 Pix with a distinct idempotency key and only returns che
   for (let attempt = 0; attempt < 2; attempt++) {
     const response = await handler(request("POST"));
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { id: "123", status: "pending", qrCode: "pix-code", qrCodeBase64: "cGl4", expiresAt });
+    assert.deepEqual(await response.json(), { id: "123", token: signedToken("123"), status: "pending", qrCode: "pix-code", qrCodeBase64: "cGl4", expiresAt });
   }
   assert.equal(keys.size, 2);
 });
@@ -79,7 +82,7 @@ test("creates Pix without optional image or expiration metadata", async () => {
   });
   const response = await handler(request("POST"));
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { id: "123", status: "pending", qrCode: "pix-code", qrCodeBase64: "", expiresAt: null });
+  assert.deepEqual(await response.json(), { id: "123", token: signedToken("123"), status: "pending", qrCode: "pix-code", qrCodeBase64: "", expiresAt: null });
 });
 
 test("validates IDs and checks status from a same-origin GET without an Origin header", async () => {
@@ -101,10 +104,24 @@ test("validates IDs and checks status from a same-origin GET without an Origin h
         return Response.json({ id, status, private: "do not return" });
       },
     });
-    const response = await check(request("GET", `?id=${id}`, { "sec-fetch-site": "same-origin" }));
+    const response = await check(request("GET", statusQuery(id), { "sec-fetch-site": "same-origin" }));
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { id, status, approved: status === "approved" });
   }
+});
+
+test("rejects missing, malformed, and mismatched payment tokens before fetching status", async () => {
+  let fetched = false;
+  const handler = createPixHandler({
+    getToken: () => "token",
+    fetchImpl: async () => { fetched = true; },
+  });
+  for (const query of ["?id=123", "?id=123&token=", "?id=123&token=ab", `?id=123&token=${signedToken("456")}`]) {
+    const response = await handler(request("GET", query));
+    assert.equal(response.status, 403);
+    assert.deepEqual(await response.json(), { error: "invalid_payment_token" });
+  }
+  assert.equal(fetched, false);
 });
 
 test("returns a generic error for upstream failures or invalid responses", async () => {
@@ -119,7 +136,7 @@ test("returns a generic error for upstream failures or invalid responses", async
       async () => { throw new Error("upstream detail"); },
     ]) {
       const handler = createPixHandler({ getToken: () => "token", fetchImpl });
-      const response = await handler(request(method, "?id=123"));
+      const response = await handler(request(method, statusQuery("123")));
       assert.equal(response.status, 502);
       assert.deepEqual(await response.json(), { error: "pix_unavailable" });
     }

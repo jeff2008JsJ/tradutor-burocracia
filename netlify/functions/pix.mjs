@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { monetization } from "../../monetization.config.js";
 import { isAllowedOrigin } from "./gemini.mjs";
 
@@ -7,6 +7,17 @@ const paymentId = /^\d{1,20}$/;
 
 function json(data, status, headers = {}) {
   return Response.json(data, { status, headers: { ...headers, "Cache-Control": "no-store", Vary: "Origin" } });
+}
+
+function signPayment(id, token) {
+  return createHmac("sha256", token).update(`pix:${id}`).digest("hex");
+}
+
+function validPaymentToken(provided, id, token) {
+  if (!provided || !/^[a-f0-9]{64}$/i.test(provided)) return false;
+  const actual = Buffer.from(provided, "hex");
+  const expected = Buffer.from(signPayment(id, token), "hex");
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
 export function createPixHandler({ fetchImpl = fetch, getToken = () => process.env.MERCADO_PAGO_ACCESS_TOKEN } = {}) {
@@ -23,8 +34,14 @@ export function createPixHandler({ fetchImpl = fetch, getToken = () => process.e
 
     const token = getToken()?.trim();
     if (!token) return json({ error: "pix_not_configured" }, 503);
-    const id = new URL(request.url).searchParams.get("id");
-    if (method === "GET" && !paymentId.test(id)) return json({ error: "invalid_payment_id" }, 400);
+    const query = new URL(request.url).searchParams;
+    const id = query.get("id");
+    if (method === "GET") {
+      if (!paymentId.test(id)) return json({ error: "invalid_payment_id" }, 400);
+      if (!validPaymentToken(query.get("token"), id, token)) {
+        return json({ error: "invalid_payment_token" }, 403);
+      }
+    }
 
     const unavailable = () => json({ error: "pix_unavailable" }, 502);
     const options = {
@@ -59,6 +76,7 @@ export function createPixHandler({ fetchImpl = fetch, getToken = () => process.e
       if (typeof qrCode !== "string" || !qrCode.trim()) return unavailable();
       return json({
         id: String(data.id),
+        token: signPayment(data.id, token),
         status: data.status,
         qrCode,
         qrCodeBase64: transaction.qr_code_base64 || "",
