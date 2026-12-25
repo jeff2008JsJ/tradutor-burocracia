@@ -124,6 +124,32 @@ test("rejects missing, malformed, and mismatched payment tokens before fetching 
   assert.equal(fetched, false);
 });
 
+test("rate limits Pix creation per IP without limiting status checks, and resets after ten minutes", async () => {
+  let time = 0;
+  let created = 0;
+  const handler = createPixHandler({
+    getToken: () => "token",
+    now: () => time,
+    fetchImpl: async (_path, options) => {
+      if (options.method === "POST") created++;
+      return Response.json({ id: 123, status: "pending", point_of_interaction: { transaction_data: { qr_code: "pix-code" } } });
+    },
+  });
+  const client = { ip: "203.0.113.10" };
+  for (let attempt = 0; attempt < 5; attempt++) {
+    assert.equal((await handler(request("POST"), client)).status, 200);
+  }
+  const limited = await handler(request("POST", "", { origin, "x-forwarded-for": "203.0.113.20" }), client);
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get("retry-after"), "600");
+  assert.deepEqual(await limited.json(), { error: "rate_limited" });
+  assert.equal(created, 5);
+  assert.equal((await handler(request("GET", statusQuery("123")), client)).status, 200);
+  assert.equal((await handler(request("POST"), { ip: "203.0.113.11" })).status, 200);
+  time = 600_000;
+  assert.equal((await handler(request("POST"), client)).status, 200);
+});
+
 test("returns a generic error for upstream failures or invalid responses", async () => {
   for (const [method, fetches] of [
     ["POST", [async () => Response.json({ status: "pending" }), async () => Response.json({ id: 123, status: "pending" })]],

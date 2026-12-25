@@ -1,6 +1,6 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { monetization } from "../../monetization.config.js";
-import { isAllowedOrigin } from "./gemini.mjs";
+import { clientIp, isAllowedOrigin } from "./gemini.mjs";
 
 const paymentsUrl = "https://api.mercadopago.com/v1/payments";
 const paymentId = /^\d{1,20}$/;
@@ -20,8 +20,35 @@ function validPaymentToken(provided, id, token) {
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-export function createPixHandler({ fetchImpl = fetch, getToken = () => process.env.MERCADO_PAGO_ACCESS_TOKEN } = {}) {
-  return async (request) => {
+function createPixRateLimiter(now) {
+  const attempts = new Map();
+  const maxEntries = 1_000;
+  return (ip) => {
+    const time = now();
+    let entry = attempts.get(ip);
+    if (!entry || time >= entry.resetAt) {
+      if (attempts.size >= maxEntries) {
+        for (const [key, record] of attempts) {
+          if (time >= record.resetAt) attempts.delete(key);
+        }
+        if (attempts.size >= maxEntries) return 600;
+      }
+      entry = { count: 0, resetAt: time + 600_000 };
+      attempts.set(ip, entry);
+    }
+    if (entry.count >= 5) return Math.ceil((entry.resetAt - time) / 1_000);
+    entry.count++;
+    return 0;
+  };
+}
+
+export function createPixHandler({
+  fetchImpl = fetch,
+  getToken = () => process.env.MERCADO_PAGO_ACCESS_TOKEN,
+  now = Date.now,
+} = {}) {
+  const retryAfterSeconds = createPixRateLimiter(now);
+  return async (request, context) => {
     const { method } = request;
     if (method !== "GET" && method !== "POST") {
       return json({ error: "method_not_allowed" }, 405, { Allow: "GET, POST" });
@@ -41,6 +68,9 @@ export function createPixHandler({ fetchImpl = fetch, getToken = () => process.e
       if (!validPaymentToken(query.get("token"), id, token)) {
         return json({ error: "invalid_payment_token" }, 403);
       }
+    } else {
+      const retryAfter = retryAfterSeconds(clientIp(request, context));
+      if (retryAfter) return json({ error: "rate_limited" }, 429, { "Retry-After": String(retryAfter) });
     }
 
     const unavailable = () => json({ error: "pix_unavailable" }, 502);
