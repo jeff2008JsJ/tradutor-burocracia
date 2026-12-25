@@ -249,6 +249,25 @@ test("recalculates deadline remaining days when reopening an entry on a later da
   assert.equal(hydrated.messages.letter, "Minha carta salva");
 });
 
+test("promotes the next upcoming deadline when reopening a non-medical document after the first deadline passed", () => {
+  const storage = memoryStorage();
+  const savedDate = new Date(2026, 11, 20, 9, 0);
+  const reopenDate = new Date(2026, 11, 27, 9, 0);
+  const result = analyze(
+    "Notificação de penalidade de trânsito\nDETRAN-SP\nVencimento para pagamento: 25/12/2026\nPrazo para recurso à JARI até 10/01/2027",
+    savedDate,
+  );
+  assert.equal(result.deadline.label, "25/12/2026");
+  assert.equal(result.otherDeadlines[0].label, "10/01/2027");
+
+  const { entry } = addHistoryEntry({ result }, { storage, now: savedDate });
+  const hydrated = hydrateHistoryEntry(entry, reopenDate);
+  assert.equal(hydrated.result.deadline.label, "10/01/2027");
+  assert.equal(hydrated.result.deadline.days, 14);
+  assert.equal(hydrated.result.otherDeadlines[0].label, "25/12/2026");
+  assert.equal(hydrated.result.otherDeadlines[0].days, -2);
+});
+
 test("formats saved timestamps in pt-BR and ignores invalid dates", () => {
   const formatted = formatSavedAt("2026-12-25T19:45:00.000Z");
   assert.match(formatted, /\d{2}\/\d{2}\/2026/);

@@ -250,12 +250,27 @@ export function clearHistory({ storage = defaultStorage() } = {}) {
 
 export function hydrateHistoryEntry(entry, now = new Date()) {
   const normalized = normalizeEntry(entry);
-  const refreshedOther = normalized.result.otherDeadlines.map((date) => refreshDate(date, now)).filter(Boolean);
+  const isMedical = Boolean(normalized.result.doc.medicalSubject);
+  const allDeadlines = [
+    ...(normalized.result.deadline ? [normalized.result.deadline] : []),
+    ...normalized.result.otherDeadlines,
+  ]
+    .map((date) => refreshDate(date, now))
+    .filter(Boolean);
+  let ordered;
+  if (isMedical) {
+    ordered = allDeadlines.sort((a, b) => Number(a.purpose === "Retorno em") - Number(b.purpose === "Retorno em") || a.days - b.days);
+  } else {
+    const upcoming = allDeadlines.filter((date) => date.days >= 0).sort((a, b) => a.days - b.days);
+    const past = allDeadlines.filter((date) => date.days < 0).sort((a, b) => b.days - a.days);
+    ordered = [...upcoming, ...past];
+  }
+  const [deadline = null, ...otherDeadlines] = ordered;
   const refreshedResult = {
     ...normalized.result,
-    deadline: refreshDate(normalized.result.deadline, now),
-    otherDeadlines: refreshedOther,
-    earlierDeadlines: refreshedOther,
+    deadline,
+    otherDeadlines,
+    earlierDeadlines: otherDeadlines,
     candidate: refreshDate(normalized.result.candidate, now),
   };
   return {
