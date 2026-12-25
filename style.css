@@ -68,6 +68,7 @@ textarea::placeholder, input::placeholder { color: #55685b; }
 #results { margin-top: 1.65rem; scroll-margin-top: 1rem; }
 .overview { margin-bottom: .75rem; }
 .overview p { margin-top: .42rem; line-height: 1.48; }
+.overview .button, .deadline .button { margin-top: .5rem; }
 .alerts { margin-bottom: .75rem; background: #fff1ee; border-color: #e6b8ae; color: #612015; }
 .alerts ul { margin: .55rem 0 0; padding-left: 1.3em; }
 .alerts li { margin-bottom: .3rem; line-height: 1.45; }
