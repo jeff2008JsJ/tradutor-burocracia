@@ -195,8 +195,21 @@
         <li>Histórico local de documentos e cartas neste aparelho</li>
       </ul>
       <p class="field-note">O desbloqueio fica salvo neste navegador.</p>
-      <p id="payment-soon" hidden>Pagamento em breve. Ainda não é possível comprar o acesso.</p>
       <a id="checkout" class="button primary" target="_blank" rel="noopener noreferrer" hidden>Abrir checkout</a>
+      <section id="auto-pix" aria-label="Pix automático">
+        <button type="button" id="auto-pix-generate" class="button primary">Gerar Pix automático (R$ 9,90)</button>
+        <div id="auto-pix-details" hidden>
+          <img id="auto-pix-qr" alt="QR Code Pix para pagamento" width="200" height="200" hidden>
+          <label for="auto-pix-code">Pix Copia e Cola</label>
+          <input type="text" id="auto-pix-code" readonly>
+          <div class="auto-pix-actions">
+            <button type="button" id="auto-pix-copy" class="button secondary">Copiar código Pix</button>
+            <button type="button" id="auto-pix-check" class="button secondary">Já paguei, verificar agora</button>
+          </div>
+        </div>
+        <p id="auto-pix-status" class="status" role="status"></p>
+      </section>
+      <p id="payment-soon" class="field-note" hidden>O pagamento manual não está disponível.</p>
       <div id="pix-payment" class="pix-payment" hidden>
         <label for="pix-key">Chave Pix</label>
         <input type="text" id="pix-key" readonly>
@@ -205,7 +218,7 @@
         <p id="pix-status" class="status" role="status"></p>
       </div>
       <div id="payment-instructions" hidden>
-        <p>Depois de pagar, envie o comprovante para receber seu código de acesso. O desbloqueio não é automático.</p>
+        <p>Se você usou o Pix manual ou o checkout, envie o comprovante para receber seu código de acesso.</p>
         <p id="payment-contact-fallback">Fale com o responsável pelo site.</p>
       </div>
       <a id="payment-contact" target="_blank" rel="noopener noreferrer" hidden>Enviar comprovante pelo WhatsApp</a>

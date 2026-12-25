@@ -1,0 +1,73 @@
+import { randomUUID } from "node:crypto";
+import { monetization } from "../../monetization.config.js";
+import { isAllowedOrigin } from "./gemini.mjs";
+
+const paymentsUrl = "https://api.mercadopago.com/v1/payments";
+const paymentId = /^\d{1,20}$/;
+
+function json(data, status, headers = {}) {
+  return Response.json(data, { status, headers: { ...headers, "Cache-Control": "no-store", Vary: "Origin" } });
+}
+
+export function createPixHandler({ fetchImpl = fetch, getToken = () => process.env.MERCADO_PAGO_ACCESS_TOKEN } = {}) {
+  return async (request) => {
+    const { method } = request;
+    if (method !== "GET" && method !== "POST") {
+      return json({ error: "method_not_allowed" }, 405, { Allow: "GET, POST" });
+    }
+    const origin = request.headers.get("origin")?.trim();
+    const sameOriginRead = method === "GET" && !origin && request.headers.get("sec-fetch-site") === "same-origin";
+    if (!sameOriginRead && !isAllowedOrigin(origin, request.url)) {
+      return json({ error: "forbidden_origin" }, 403);
+    }
+
+    const token = getToken()?.trim();
+    if (!token) return json({ error: "pix_not_configured" }, 503);
+    const id = new URL(request.url).searchParams.get("id");
+    if (method === "GET" && !paymentId.test(id)) return json({ error: "invalid_payment_id" }, 400);
+
+    const unavailable = () => json({ error: "pix_unavailable" }, 502);
+    const options = {
+      method,
+      headers: { Authorization: `Bearer ${token}` },
+      redirect: "error",
+      signal: AbortSignal.timeout(8_000),
+    };
+    if (method === "POST") {
+      options.headers["Content-Type"] = "application/json";
+      options.headers["X-Idempotency-Key"] = randomUUID();
+      options.body = JSON.stringify({
+        transaction_amount: monetization.priceAmount,
+        description: "Descomplica - Acesso completo",
+        payment_method_id: "pix",
+        payer: { email: "pagador@descomplica-app.netlify.app" },
+      });
+    }
+
+    try {
+      const response = await fetchImpl(method === "POST" ? paymentsUrl : `${paymentsUrl}/${id}`, options);
+      if (!response.ok) return unavailable();
+      const data = await response.json();
+      if (!paymentId.test(data?.id) || typeof data?.status !== "string") return unavailable();
+
+      if (method === "GET") {
+        if (String(data.id) !== id) return unavailable();
+        return json({ id: String(data.id), status: data.status, approved: data.status === "approved" }, 200);
+      }
+      const transaction = data.point_of_interaction?.transaction_data;
+      const qrCode = transaction?.qr_code;
+      if (typeof qrCode !== "string" || !qrCode.trim()) return unavailable();
+      return json({
+        id: String(data.id),
+        status: data.status,
+        qrCode,
+        qrCodeBase64: transaction.qr_code_base64 || "",
+        expiresAt: data.date_of_expiration || null,
+      }, 200);
+    } catch {
+      return unavailable();
+    }
+  };
+}
+
+export default createPixHandler();

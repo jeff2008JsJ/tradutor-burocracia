@@ -114,6 +114,10 @@ textarea::placeholder, input::placeholder { color: #55685b; }
 .paywall { color: var(--ink); width: min(32rem, calc(100% - 2rem)); max-height: calc(100% - 2rem); }
 .paywall::backdrop { background: rgb(12 32 22 / 60%); }
 .paywall-close { display: flex; justify-content: end; }
+#auto-pix { margin-top: 1rem; padding: .85rem; border: 1px solid var(--line); border-radius: 12px; }
+#auto-pix-details { margin-top: .75rem; }
+#auto-pix-qr { display: block; margin: 0 auto .75rem; max-width: 100%; height: auto; background: #fff; }
+.auto-pix-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
 .pix-payment .button { margin-top: .5rem; }
 .redemption summary { cursor: pointer; font-weight: 740; }
 .redemption form { margin-top: .6rem; }
