@@ -2,7 +2,7 @@ import { exampleText, formalLetter, formatDeadline, isOverdueDeadline, maskTaxId
 import { createAnalytics } from "./analytics.js";
 import { setupCookieConsent } from "./cookie-consent.js";
 import { monetization } from "./monetization.config.js";
-import { canTranslate, matchesUnlockCode, receiptWhatsAppUrl, remainingTranslations, unlockedKey, usageKey } from "./monetization.js";
+import { canTranslate, matchesUnlockCode, receiptWhatsAppUrl, remainingTranslations, requestQuota, translationsUsed, unlockedKey, usageKey } from "./monetization.js";
 import { isPdf, processPdf } from "./pdf.js";
 import { processPhoto } from "./photo.js";
 import { registerAppShell, setupInstall } from "./pwa-install.js";
@@ -60,16 +60,21 @@ function saveAccess(key, value) {
 const isUnlocked = () => readAccess(unlockedKey) === "true";
 const freeRemaining = () => remainingTranslations(readAccess(usageKey), monetization.freeTranslations);
 
+function syncUsage(used) {
+  saveAccess(usageKey, String(Math.max(translationsUsed(readAccess(usageKey)), used)));
+  renderAccess();
+}
+
 function renderAccess() {
   const unlocked = isUnlocked();
   const remaining = freeRemaining();
   byId("translation-quota").textContent = unlocked
     ? "Acesso ilimitado ativo neste navegador."
     : remaining === 0
-      ? "Você já usou as traduções gratuitas neste navegador."
+      ? "Você já usou as traduções gratuitas."
       : remaining === 1
-        ? "Resta 1 tradução gratuita neste navegador."
-        : `Restam ${remaining} traduções gratuitas neste navegador.`;
+        ? "Resta 1 tradução gratuita."
+        : `Restam ${remaining} traduções gratuitas.`;
   byId("pack-preview").hidden = unlocked;
   byId("paid-pack").hidden = !unlocked;
 }
@@ -167,14 +172,30 @@ async function translateDocument({ isExample = false } = {}) {
     return;
   }
   const useLocalOnly = Boolean(localOnly?.checked);
+  const needsQuota = !unlocked && !isExample;
   setBusy(true);
-  inputHint.textContent = "Traduzindo o documento…";
   let source;
+  let quotaError = "";
+  let quota;
   try {
+    if (needsQuota) {
+      quota = await requestQuota("POST");
+      if (quota?.unavailable) {
+        quotaError = "Não foi possível verificar as traduções gratuitas. Tente novamente.";
+        return;
+      }
+      if (quota?.allowed === false) {
+        syncUsage(monetization.freeTranslations);
+        openPaywall();
+        return;
+      }
+      if (quota?.allowed) syncUsage(quota.used);
+    }
+    inputHint.textContent = "Traduzindo o documento…";
     ({ source, result } = await translateText(documentText.value, undefined, { localOnly: useLocalOnly }));
   } finally {
     setBusy(false);
-    inputHint.textContent = "";
+    inputHint.textContent = quotaError;
   }
   const { doc, alerts, deadline, candidate, otherDeadlines, relativeDeadlines, relativeAnchors, ambiguousDeadlines, medicalInstructions, fields, terms } = result;
   const isMedical = Boolean(doc.medicalSubject);
@@ -240,7 +261,7 @@ async function translateDocument({ isExample = false } = {}) {
   details.placeholder = isMedical ? "Ex.: Gostaria de confirmar o horário" : "Ex.: Não reconheço este valor";
   generateMessages();
   results.hidden = false;
-  if (!unlocked && !isExample) saveAccess(usageKey, String(monetization.freeTranslations - creditsRemaining + 1));
+  if (needsQuota && !quota) saveAccess(usageKey, String(translationsUsed(readAccess(usageKey)) + 1));
   renderAccess();
   results.scrollIntoView({ block: "start" });
   byId("results-title").focus({ preventScroll: true });
@@ -411,3 +432,8 @@ byId("unlock-form").addEventListener("submit", async (event) => {
   }
 });
 renderAccess();
+if (!isUnlocked()) {
+  requestQuota("GET").then((quota) => {
+    if (quota && !isUnlocked()) syncUsage(quota.used);
+  });
+}

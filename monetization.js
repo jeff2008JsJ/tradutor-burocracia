@@ -1,13 +1,44 @@
 export const usageKey = "descomplica:translations";
 export const unlockedKey = "descomplica:unlocked";
 
-export function remainingTranslations(used, limit) {
+export function translationsUsed(used) {
   const count = Number(used);
-  return Math.max(0, limit - (Number.isSafeInteger(count) && count >= 0 ? count : 0));
+  return Number.isSafeInteger(count) && count >= 0 ? count : 0;
+}
+
+export function remainingTranslations(used, limit) {
+  return Math.max(0, limit - translationsUsed(used));
 }
 
 export function canTranslate({ remaining, unlocked, example }) {
   return unlocked || example || remaining > 0;
+}
+
+export async function requestQuota(method, fetchQuota = fetch) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5_000);
+  try {
+    const response = await fetchQuota("/.netlify/functions/quota", {
+      method,
+      cache: "no-store",
+      redirect: "error",
+      signal: controller.signal,
+    });
+    const consume = method === "POST";
+    if (consume && response.status === 429) return { allowed: false };
+    if (!response.ok) {
+      return consume && response.status !== 404 && response.status < 500 ? { unavailable: true } : null;
+    }
+    const quota = await response.json();
+    if (consume && quota?.allowed === false) return { allowed: false };
+    if (!Number.isSafeInteger(quota?.used) || quota.used < 0) return null;
+    if (!consume) return { used: quota.used };
+    return quota.allowed === true ? { allowed: true, used: quota.used } : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 export function receiptWhatsAppUrl(phone) {

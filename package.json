@@ -11,6 +11,7 @@
     "start": "sirv dist --host 0.0.0.0 --port 4173"
   },
   "dependencies": {
+    "@netlify/blobs": "^11.1.15",
     "@tesseract.js-data/por": "1.0.0",
     "pdfjs-dist": "6.5.438",
     "sirv-cli": "3.0.1",
